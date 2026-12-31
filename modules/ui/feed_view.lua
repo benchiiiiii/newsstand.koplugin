@@ -220,7 +220,7 @@ self.fetch_status = TextWidget:new{
     max_label:free()
 
     self.page_nav = HorizontalGroup:new{
-        align = "center",
+        align = "left",
         self.prev_button,
         CenterContainer:new{
             dimen = Geom:new{ w = label_area_w, h = btn_h },
@@ -234,8 +234,9 @@ self.fetch_status = TextWidget:new{
     local nav_w = self.page_nav:getSize().w
     local filter_w = self.filter_button:getSize().w
     local search_w = self.search_button:getSize().w
+    local spacer_w = math.max(0, screen_w - filter_w - search_w - nav_w - filter_pad - PAD)
     self.footer_group = HorizontalGroup:new{
-        align = "center",
+        align = "left",
         HorizontalSpan:new{ width = filter_pad },
         self.filter_button,
         HorizontalSpan:new{ width = spacer_w },
@@ -268,6 +269,7 @@ self.fetch_status = TextWidget:new{
         align = "left",
         dimen = Geom:new{ w = screen_w, h = 0 },
         HorizontalSpan:new{ width = PAD },
+        self.fetch_status,
     }
 
     -- ── Outer frame: white canvas covering the whole screen ──────────────────
@@ -654,7 +656,7 @@ function NewsstandUI:_applyFetchResult(pid)
 
             dialog = ButtonDialog:new{
                 title = T(_("%1 feed(s) failed to load"), fail_count),
-                title_align = "center",
+                title_align = "left",
                 buttons = buttons,
             }
             UIManager:show(dialog)
@@ -1706,7 +1708,7 @@ function NewsstandUI:_openFilterDialog()
 
     dialog = ButtonDialog:new{
         title = _("Filter Feeds"),
-        title_align = "center",
+        title_align = "left",
         buttons = buttons,
     }
     UIManager:show(dialog)
@@ -1759,6 +1761,7 @@ function NewsstandUI:_rebuildFooter()
     local nav_w = self.page_nav:getSize().w
     local filter_w = self.filter_button:getSize().w
     local search_w = self.search_button:getSize().w
+    local spacer_w = math.max(0, screen_w - filter_w - search_w - nav_w - filter_pad - PAD)
     local clear_w = self.search_active and self.clear_button:getSize().w or 0
     local spacer_w = math.max(0, screen_w - filter_w - search_w - clear_w - nav_w - filter_pad - PAD)
 
@@ -1970,7 +1973,7 @@ function NewsstandUI:_openPageJumpDialog()
 
     dialog = ButtonDialog:new{
         title     = T(_("Jump to Page"), current, pages),
-        title_align = "center",
+        title_align = "left",
         buttons   = buttons,
     }
     UIManager:show(dialog)

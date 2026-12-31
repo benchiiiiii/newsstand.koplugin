@@ -155,6 +155,11 @@ function NewsstandUI:init()
         callback   = function() self:_toggleSearch() end,
         bordersize = 0,
     }
+    self.clear_button = Button:new{
+        text       = Icons.CLEAR .. "  " .. _("Clear"),
+        callback   = function() self:_clearSearch() end,
+        bordersize = 0,
+    }
     self.filter_button = Button:new{
         text       = Icons.FILTER .. "  " .. _("All Feeds"),
         callback   = function() self:_openFilterDialog() end,
@@ -1575,6 +1580,15 @@ function NewsstandUI:_toggleSearch()
     dialog:onShowKeyboard()
 end
 
+-- Clear the active search and repopulate the list.  Called from the footer's
+-- clear button, which only appears when a search is active.
+function NewsstandUI:_clearSearch()
+    self.search_text = ""
+    self.search_active = false
+    self:_updateFilterButton()
+    self:_applyFilter()
+end
+
 -- Open a dialog to pick feed filter (multi-select) and unread/saved toggles.
 function NewsstandUI:_openFilterDialog()
     -- Collect unique feed names from articles
@@ -1714,6 +1728,12 @@ function NewsstandUI:_updateFilterButton()
     end
     self.filter_button:setText(label)
     self:_rebuildFooter()
+    -- Notify the outer group to relayout so the footer picks up the new
+    -- button widths (e.g. when "(Search)" is added/removed from the label).
+    self.outer_group:resetLayout()
+    UIManager:setDirty(self, function()
+        return "ui", self.dimen
+    end)
 end
 
 -- Rebuild footer layout after filter button text changes.
@@ -1723,8 +1743,9 @@ function NewsstandUI:_rebuildFooter()
     local nav_w = self.page_nav:getSize().w
     local filter_w = self.filter_button:getSize().w
     local search_w = self.search_button:getSize().w
+    local clear_w = self.search_active and self.clear_button:getSize().w or 0
     local status_w = self.fetch_status and self.fetch_status:getSize().w or 0
-    local spacer_w = math.max(0, screen_w - filter_w - search_w - status_w - nav_w - filter_pad - PAD * 2)
+    local spacer_w = math.max(0, screen_w - filter_w - search_w - clear_w - status_w - nav_w - filter_pad - PAD * 2)
 
     self.footer_group:clear()
     self.footer_group:resetLayout()
@@ -1733,6 +1754,9 @@ function NewsstandUI:_rebuildFooter()
     table.insert(self.footer_group, self.fetch_status)
     table.insert(self.footer_group, HorizontalSpan:new{ width = spacer_w })
     table.insert(self.footer_group, self.search_button)
+    if self.search_active then
+        table.insert(self.footer_group, self.clear_button)
+    end
     table.insert(self.footer_group, HorizontalSpan:new{ width = spacer_w })
     table.insert(self.footer_group, self.page_nav)
 end

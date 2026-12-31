@@ -234,12 +234,10 @@ self.fetch_status = TextWidget:new{
     local nav_w = self.page_nav:getSize().w
     local filter_w = self.filter_button:getSize().w
     local search_w = self.search_button:getSize().w
-    local status_w = self.fetch_status:getSize().w
     self.footer_group = HorizontalGroup:new{
         align = "center",
         HorizontalSpan:new{ width = filter_pad },
         self.filter_button,
-        self.fetch_status,
         HorizontalSpan:new{ width = spacer_w },
         self.search_button,
         self.page_nav,
@@ -263,10 +261,20 @@ self.fetch_status = TextWidget:new{
     -- Populated and cleared by _populateItems() on every page turn
     self.article_list = VerticalGroup:new{ align = "left" }
 
+    -- Fetch status row (top-left, right of hamburger menu) — shown during
+-- background fetches, empty when idle. Starts at height 0 so it doesn't
+-- push the status bar down when there's nothing to show.
+    self.fetch_status_row = HorizontalGroup:new{
+        align = "left",
+        dimen = Geom:new{ w = screen_w, h = 0 },
+        HorizontalSpan:new{ width = PAD },
+    }
+
     -- ── Outer frame: white canvas covering the whole screen ──────────────────
     self.outer_group = VerticalGroup:new{
         align = "left",
         self.native_status_bar,
+        self.fetch_status_row,
         LineWidget:new{ dimen = Geom:new{ w = screen_w, h = Size.line.thin } },
         self.article_list,
         self.list_spacer,
@@ -975,6 +983,15 @@ end
 -- Pass "" to clear it.
 function NewsstandUI:_setFetchStatus(message)
     self.fetch_status:setText(message)
+    -- Expand/collapse the top row so it only takes space when there's text.
+    if message and message ~= "" then
+        self.fetch_status_row.dimen = Geom:new{
+            w = screen_w,
+            h = self.fetch_status:getSize().h + PAD,
+        }
+    else
+        self.fetch_status_row.dimen = Geom:new{ w = screen_w, h = 0 }
+    end
     self.outer_group:resetLayout()
     UIManager:setDirty(self, function()
         return "ui", self.dimen
@@ -1742,7 +1759,6 @@ function NewsstandUI:_rebuildFooter()
     local nav_w = self.page_nav:getSize().w
     local filter_w = self.filter_button:getSize().w
     local search_w = self.search_button:getSize().w
-    local status_w = self.fetch_status:getSize().w
     local clear_w = self.search_active and self.clear_button:getSize().w or 0
     local spacer_w = math.max(0, screen_w - filter_w - search_w - clear_w - nav_w - filter_pad - PAD)
 

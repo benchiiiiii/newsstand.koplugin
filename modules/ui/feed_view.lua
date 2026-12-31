@@ -1313,10 +1313,6 @@ function NewsstandUI:_checkForUpdate()
                     cancel_callback = dismiss,
                 }
                 UIManager:show(dialog)
-                -- Auto-proceed after 2 seconds if no option is chosen.
-                UIManager:scheduleIn(2, function()
-                    if auto_armed then proceed() end
-                end)
             else
                 UIManager:show(Notification:new{
                     text = T(_("Newsstand is up to date (v%1)"), LOCAL_VERSION),

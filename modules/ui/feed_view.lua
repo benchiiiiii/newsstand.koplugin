@@ -986,13 +986,11 @@ end
 function NewsstandUI:_setFetchStatus(message)
     self.fetch_status:setText(message)
     -- Expand/collapse the top row so it only takes space when there's text.
+    local sw = Screen:getWidth()
     if message and message ~= "" then
-        self.fetch_status_row.dimen = Geom:new{
-            w = screen_w,
-            h = self.fetch_status:getSize().h + PAD,
-        }
+        self.fetch_status_row.dimen = Geom:new{ w = sw, h = PAD * 2 }
     else
-        self.fetch_status_row.dimen = Geom:new{ w = screen_w, h = 0 }
+        self.fetch_status_row.dimen = Geom:new{ w = sw, h = 0 }
     end
     self.outer_group:resetLayout()
     UIManager:setDirty(self, function()
@@ -1761,7 +1759,6 @@ function NewsstandUI:_rebuildFooter()
     local nav_w = self.page_nav:getSize().w
     local filter_w = self.filter_button:getSize().w
     local search_w = self.search_button:getSize().w
-    local spacer_w = math.max(0, screen_w - filter_w - search_w - nav_w - filter_pad - PAD)
     local clear_w = self.search_active and self.clear_button:getSize().w or 0
     local spacer_w = math.max(0, screen_w - filter_w - search_w - clear_w - nav_w - filter_pad - PAD)
 

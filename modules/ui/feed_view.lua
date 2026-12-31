@@ -1757,7 +1757,6 @@ function NewsstandUI:_rebuildFooter()
     if self.search_active then
         table.insert(self.footer_group, self.clear_button)
     end
-    table.insert(self.footer_group, HorizontalSpan:new{ width = spacer_w })
     table.insert(self.footer_group, self.page_nav)
 end
 

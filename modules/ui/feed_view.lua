@@ -182,8 +182,8 @@ function NewsstandUI:init()
         callback   = function() self:_openPageJumpDialog() end,
     }
 
--- Small fetch status shown in the footer beside "All Feeds" during background
--- fetches.  Empty when idle.
+-- Small fetch status shown at top-left (right of hamburger menu) during
+-- background fetches.  Empty when idle.
 self.fetch_status = TextWidget:new{
     text = "",
     face = Font:getFace("cfont", 14),
@@ -234,13 +234,10 @@ self.fetch_status = TextWidget:new{
     local nav_w = self.page_nav:getSize().w
     local filter_w = self.filter_button:getSize().w
     local search_w = self.search_button:getSize().w
-    local status_w = self.fetch_status:getSize().w
-    local spacer_w = math.max(0, screen_w - filter_w - search_w - status_w - nav_w - filter_pad - PAD)
     self.footer_group = HorizontalGroup:new{
         align = "center",
         HorizontalSpan:new{ width = filter_pad },
         self.filter_button,
-        self.fetch_status,
         HorizontalSpan:new{ width = spacer_w },
         self.search_button,
         self.page_nav,
@@ -264,10 +261,19 @@ self.fetch_status = TextWidget:new{
     -- Populated and cleared by _populateItems() on every page turn
     self.article_list = VerticalGroup:new{ align = "left" }
 
+    -- Fetch status row (top-left, right of hamburger menu) — shown during
+    -- background fetches, empty when idle.
+    self.fetch_status_row = HorizontalGroup:new{
+        align = "left",
+        HorizontalSpan:new{ width = PAD },
+        self.fetch_status,
+    }
+
     -- ── Outer frame: white canvas covering the whole screen ──────────────────
     self.outer_group = VerticalGroup:new{
         align = "left",
         self.native_status_bar,
+        self.fetch_status_row,
         LineWidget:new{ dimen = Geom:new{ w = screen_w, h = Size.line.thin } },
         self.article_list,
         self.list_spacer,
@@ -976,7 +982,7 @@ end
 -- Pass "" to clear it.
 function NewsstandUI:_setFetchStatus(message)
     self.fetch_status:setText(message)
-    self:_rebuildFooter()
+    self.outer_group:resetLayout()
     UIManager:setDirty(self, function()
         return "ui", self.dimen
     end)
@@ -1744,14 +1750,12 @@ function NewsstandUI:_rebuildFooter()
     local filter_w = self.filter_button:getSize().w
     local search_w = self.search_button:getSize().w
     local clear_w = self.search_active and self.clear_button:getSize().w or 0
-    local status_w = self.fetch_status and self.fetch_status:getSize().w or 0
-    local spacer_w = math.max(0, screen_w - filter_w - search_w - clear_w - status_w - nav_w - filter_pad - PAD)
+    local spacer_w = math.max(0, screen_w - filter_w - search_w - clear_w - nav_w - filter_pad - PAD)
 
     self.footer_group:clear()
     self.footer_group:resetLayout()
     table.insert(self.footer_group, HorizontalSpan:new{ width = filter_pad })
     table.insert(self.footer_group, self.filter_button)
-    table.insert(self.footer_group, self.fetch_status)
     table.insert(self.footer_group, HorizontalSpan:new{ width = spacer_w })
     table.insert(self.footer_group, self.search_button)
     if self.search_active then
@@ -1918,37 +1922,80 @@ end
 function NewsstandUI:_openPageJumpDialog()
     local pages = self.pages or 1
     local current = self.show_page or 1
+
     local dialog
-
-    local buttons = {}
-    local row = {}
-    for i = 1, pages do
-        local selected = (i == current)
-        table.insert(row, {
-            text     = tostring(i),
-            callback = function()
+    local buttons = {
+        -- Page adjustment buttons
+        {
+            { text = "-5", callback = function()
                 UIManager:close(dialog)
-                self.show_page = i
+                self.show_page = math.max(1, self.show_page - 5)
                 self:_populateItems()
-            end
-        })
-        if #row >= 5 then
-            table.insert(buttons, row)
-            row = {}
-        end
-    end
-    if #row > 0 then
-        table.insert(buttons, row)
-    end
-
-    table.insert(buttons, {{ text = _("Done"), callback = function() UIManager:close(dialog) end }})
+            end },
+            { text = "-1", callback = function()
+                UIManager:close(dialog)
+                self.show_page = math.max(1, self.show_page - 1)
+                self:_populateItems()
+            end },
+            { text = "+1", callback = function()
+                UIManager:close(dialog)
+                self.show_page = math.min(pages, self.show_page + 1)
+                self:_populateItems()
+            end },
+            { text = "+5", callback = function()
+                UIManager:close(dialog)
+                self.show_page = math.min(pages, self.show_page + 5)
+                self:_populateItems()
+            end },
+        },
+        -- Current page: click to enter a custom page number
+        {
+            { text = T(_("Page %1 of %2"), current, pages), callback = function()
+                UIManager:close(dialog)
+                self:_enterCustomPage()
+            end },
+        },
+        { { text = _("Done"), callback = function() UIManager:close(dialog) end } },
+    }
 
     dialog = ButtonDialog:new{
-        title     = T(_("Jump to Page (%1 of %2)"), current, pages),
+        title     = T(_("Jump to Page"), current, pages),
         title_align = "center",
         buttons   = buttons,
     }
     UIManager:show(dialog)
+end
+
+-- Open an input dialog to jump directly to a specific page number.
+function NewsstandUI:_enterCustomPage()
+    local dialog
+    dialog = InputDialog:new{
+        title      = _("Jump to Page"),
+        input      = tostring(self.show_page or 1),
+        input_hint = _("Page number"),
+        buttons    = {
+            {
+                { text = _("Cancel"), id = "close", callback = function()
+                    UIManager:close(dialog)
+                end },
+                {
+                    text      = _("Go"),
+                    is_enter_default = true,
+                    callback  = function()
+                        local val = tonumber(dialog:getInputText() or "")
+                        if val then
+                            local pages = self.pages or 1
+                            self.show_page = math.max(1, math.min(pages, val))
+                            self:_populateItems()
+                        end
+                        UIManager:close(dialog)
+                    end,
+                },
+            },
+        },
+    }
+    UIManager:show(dialog)
+    dialog:onShowKeyboard()
 end
 
 function NewsstandUI:nextPage()

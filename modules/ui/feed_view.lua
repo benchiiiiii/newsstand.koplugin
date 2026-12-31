@@ -107,6 +107,8 @@ local NewsstandUI = InputContainer:extend{
     filter_feeds  = nil,    -- nil = show all feeds, or table {[feed_name]=true} for specific feeds
     filter_unread  = false,  -- when true, show only unread articles
     filter_saved   = false,  -- when true, show only saved articles
+    search_text    = "",     -- current search string (filters article titles)
+    search_active  = false,  -- whether the title search filter is active
 }
 
 function NewsstandUI:init()
@@ -147,6 +149,11 @@ function NewsstandUI:init()
     local title_h = 0  -- no separate title bar; title lives in the status bar
 
     -- ── Pagination footer ────────────────────────────────────────────────────
+    self.search_button = Button:new{
+        text       = Icons.SEARCH .. "  " .. _("Search"),
+        callback   = function() self:_toggleSearch() end,
+        bordersize = 0,
+    }
     self.filter_button = Button:new{
         text       = Icons.FILTER .. "  " .. _("All Feeds"),
         callback   = function() self:_openFilterDialog() end,
@@ -220,10 +227,13 @@ self.fetch_status = TextWidget:new{
     local filter_pad = PAD
     local nav_w = self.page_nav:getSize().w
     local filter_w = self.filter_button:getSize().w
-    local spacer_w = math.max(0, screen_w - filter_w - nav_w - filter_pad - PAD)
+    local search_w = self.search_button:getSize().w
+    local status_w = self.fetch_status:getSize().w
+    local spacer_w = math.max(0, screen_w - filter_w - search_w - status_w - nav_w - filter_pad - PAD * 2)
     self.footer_group = HorizontalGroup:new{
         align = "center",
         HorizontalSpan:new{ width = filter_pad },
+        self.search_button,
         self.filter_button,
         self.fetch_status,
         HorizontalSpan:new{ width = spacer_w },
@@ -1043,6 +1053,8 @@ function NewsstandUI:_clearCache()
     self.filter_feeds  = nil
     self.filter_unread = false
     self.filter_saved  = false
+    self.search_text   = ""
+    self.search_active = false
     self.show_page     = 1
     self:_updateFilterButton()
     if #saved > 0 then
@@ -1488,6 +1500,19 @@ function NewsstandUI:_applyFilter(keep_page)
         list = saved
     end
 
+    -- Search: filter articles by title substring match.
+    if self.search_active and self.search_text and self.search_text ~= "" then
+        local needle = self.search_text:lower()
+        local matched = {}
+        for _, art in ipairs(list) do
+            local title = (art.title or ""):lower()
+            if title:find(needle, 1, true) then
+                table.insert(matched, art)
+            end
+        end
+        list = matched
+    end
+
     -- Always exclude sponsored / paid-content articles from the list.
     local unsponsored = {}
     for _, art in ipairs(list) do
@@ -1502,6 +1527,51 @@ function NewsstandUI:_applyFilter(keep_page)
         self.show_page = 1
     end
     self:_populateItems()
+end
+
+-- Open a dialog to enter a search string for filtering article titles.
+function NewsstandUI:_toggleSearch()
+    local dialog
+    dialog = InputDialog:new{
+        title      = _("Search Titles"),
+        input      = self.search_text,
+        input_hint = _("Search article titles"),
+        buttons    = {
+            {
+                {
+                    text     = _("Cancel"),
+                    id       = "close",
+                    callback = function()
+                        UIManager:close(dialog)
+                    end,
+                },
+                {
+                    text      = _("Clear"),
+                    callback = function()
+                        UIManager:close(dialog)
+                        self.search_text = ""
+                        self.search_active = false
+                        self:_updateFilterButton()
+                        self:_applyFilter()
+                    end,
+                },
+                {
+                    text      = _("Search"),
+                    is_enter_default = true,
+                    callback  = function()
+                        local val = dialog:getInputText() or ""
+                        self.search_text = val
+                        self.search_active = (val ~= "")
+                        self:_updateFilterButton()
+                        self:_applyFilter()
+                        UIManager:close(dialog)
+                    end,
+                },
+            },
+        },
+    }
+    UIManager:show(dialog)
+    dialog:onShowKeyboard()
 end
 
 -- Open a dialog to pick feed filter (multi-select) and unread/saved toggles.
@@ -1635,6 +1705,7 @@ function NewsstandUI:_updateFilterButton()
         label = label .. _("All Feeds")
     end
     local filters = {}
+    if self.search_active then table.insert(filters, _("Search")) end
     if self.filter_unread then table.insert(filters, _("Unread")) end
     if self.filter_saved  then table.insert(filters, _("Saved"))  end
     if #filters > 0 then
@@ -1650,12 +1721,14 @@ function NewsstandUI:_rebuildFooter()
     local filter_pad = PAD
     local nav_w = self.page_nav:getSize().w
     local filter_w = self.filter_button:getSize().w
+    local search_w = self.search_button:getSize().w
     local status_w = self.fetch_status and self.fetch_status:getSize().w or 0
-    local spacer_w = math.max(0, screen_w - filter_w - status_w - nav_w - filter_pad - PAD * 2)
+    local spacer_w = math.max(0, screen_w - filter_w - search_w - status_w - nav_w - filter_pad - PAD * 2)
 
     self.footer_group:clear()
     self.footer_group:resetLayout()
     table.insert(self.footer_group, HorizontalSpan:new{ width = filter_pad })
+    table.insert(self.footer_group, self.search_button)
     table.insert(self.footer_group, self.filter_button)
     table.insert(self.footer_group, self.fetch_status)
     table.insert(self.footer_group, HorizontalSpan:new{ width = spacer_w })

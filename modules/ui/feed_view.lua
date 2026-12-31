@@ -156,7 +156,7 @@ function NewsstandUI:init()
         bordersize = 0,
     }
     self.clear_button = Button:new{
-        text       = Icons.CLEAR .. "  " .. _("Clear"),
+        text       = Icons.CLEAR,
         callback   = function() self:_clearSearch() end,
         bordersize = 0,
     }

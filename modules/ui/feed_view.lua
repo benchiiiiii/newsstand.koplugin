@@ -18,6 +18,7 @@ local GestureRange    = require("ui/gesturerange")
 local HorizontalGroup = require("ui/widget/horizontalgroup")
 local HorizontalSpan  = require("ui/widget/horizontalspan")
 local InputContainer  = require("ui/widget/container/inputcontainer")
+local InputDialog     = require("ui/widget/inputdialog")
 local LineWidget      = require("ui/widget/linewidget")
 local Cache           = require("modules/data/cache")
 local lfs             = require("libs/libkoreader-lfs")
@@ -107,6 +108,8 @@ local NewsstandUI = InputContainer:extend{
     filter_feeds  = nil,    -- nil = show all feeds, or table {[feed_name]=true} for specific feeds
     filter_unread  = false,  -- when true, show only unread articles
     filter_saved   = false,  -- when true, show only saved articles
+    search_text    = "",     -- current search string (filters article titles)
+    search_active  = false,  -- whether the title search filter is active
 }
 
 function NewsstandUI:init()
@@ -147,6 +150,16 @@ function NewsstandUI:init()
     local title_h = 0  -- no separate title bar; title lives in the status bar
 
     -- ── Pagination footer ────────────────────────────────────────────────────
+    self.search_button = Button:new{
+        text       = Icons.SEARCH,
+        callback   = function() self:_toggleSearch() end,
+        bordersize = 0,
+    }
+    self.clear_button = Button:new{
+        text       = Icons.CLEAR,
+        callback   = function() self:_clearSearch() end,
+        bordersize = 0,
+    }
     self.filter_button = Button:new{
         text       = Icons.FILTER .. "  " .. _("All Feeds"),
         callback   = function() self:_openFilterDialog() end,
@@ -169,8 +182,8 @@ function NewsstandUI:init()
         callback   = function() self:_openPageJumpDialog() end,
     }
 
--- Small fetch status shown in the footer beside "All Feeds" during background
--- fetches.  Empty when idle.
+-- Small fetch status shown at top-left (right of hamburger menu) during
+-- background fetches.  Empty when idle.
 self.fetch_status = TextWidget:new{
     text = "",
     face = Font:getFace("cfont", 14),
@@ -220,13 +233,16 @@ self.fetch_status = TextWidget:new{
     local filter_pad = PAD
     local nav_w = self.page_nav:getSize().w
     local filter_w = self.filter_button:getSize().w
-    local spacer_w = math.max(0, screen_w - filter_w - nav_w - filter_pad - PAD)
+    local search_w = self.search_button:getSize().w
+    local status_w = self.fetch_status:getSize().w
+    local spacer_w = math.max(0, screen_w - filter_w - search_w - status_w - nav_w - filter_pad - PAD)
     self.footer_group = HorizontalGroup:new{
         align = "center",
         HorizontalSpan:new{ width = filter_pad },
         self.filter_button,
         self.fetch_status,
         HorizontalSpan:new{ width = spacer_w },
+        self.search_button,
         self.page_nav,
     }
     local footer = CenterContainer:new{
@@ -631,7 +647,7 @@ function NewsstandUI:_applyFetchResult(pid)
 
             dialog = ButtonDialog:new{
                 title = T(_("%1 feed(s) failed to load"), fail_count),
-                title_align = "center",
+                title_align = "left",
                 buttons = buttons,
             }
             UIManager:show(dialog)
@@ -1043,6 +1059,8 @@ function NewsstandUI:_clearCache()
     self.filter_feeds  = nil
     self.filter_unread = false
     self.filter_saved  = false
+    self.search_text   = ""
+    self.search_active = false
     self.show_page     = 1
     self:_updateFilterButton()
     if #saved > 0 then
@@ -1204,9 +1222,19 @@ local UPDATE_FILES = {
     "modules/ui/native_status_bar.lua",
 }
 
-local RAW_BASE = "https://raw.githubusercontent.com/benchiiiiii/newsstand.koplugin/main/"
+local RAW_BASE_MAIN  = "https://raw.githubusercontent.com/benchiiiiii/newsstand.koplugin/main/"
+local RAW_BASE_DEV   = "https://raw.githubusercontent.com/benchiiiiii/newsstand.koplugin/develop/"
 
-local META_URL = "https://raw.githubusercontent.com/benchiiiiii/newsstand.koplugin/main/_meta.lua"
+-- Return the raw GitHub base URL for the configured update branch.
+local function rawBaseFor(branch)
+    if branch == "develop" then return RAW_BASE_DEV end
+    return RAW_BASE_MAIN  -- default to main for "main" or anything else
+end
+
+-- Build the _meta.lua URL for the configured update branch.
+local function metaUrlFor(branch)
+    return rawBaseFor(branch) .. "_meta.lua"
+end
 
 -- Append a cache-busting query param so GitHub's raw CDN always serves
 -- fresh content instead of a stale cached copy of _meta.lua / plugin files.
@@ -1235,13 +1263,15 @@ function NewsstandUI:_checkForUpdate()
         local https = require("ssl.https")
         local ltn12 = require("ltn12")
         local socketutil = require("socketutil")
+        local Config     = require("modules/data/config")
         local sink = {}
         socketutil:set_timeout(
             socketutil.LARGE_BLOCK_TIMEOUT,
             socketutil.LARGE_TOTAL_TIMEOUT
         )
+        local branch = Config.getArticleSettings().update_branch or "main"
         local ok, code, _, status = https.request{
-            url  = cachebust(META_URL),
+            url  = cachebust(metaUrlFor(branch)),
             sink = ltn12.sink.table(sink),
         }
         socketutil:reset_timeout()
@@ -1301,10 +1331,6 @@ function NewsstandUI:_checkForUpdate()
                     cancel_callback = dismiss,
                 }
                 UIManager:show(dialog)
-                -- Auto-proceed after 2 seconds if no option is chosen.
-                UIManager:scheduleIn(2, function()
-                    if auto_armed then proceed() end
-                end)
             else
                 UIManager:show(Notification:new{
                     text = T(_("Newsstand is up to date (v%1)"), LOCAL_VERSION),
@@ -1343,11 +1369,15 @@ function NewsstandUI:_performUpdate()
         local https = require("ssl.https")
         local ltn12 = require("ltn12")
         local socketutil = require("socketutil")
+        local Config     = require("modules/data/config")
+
+        local branch = Config.getArticleSettings().update_branch or "main"
+        local raw_base = rawBaseFor(branch)
 
         local all_ok = true
         for _, rel_path in ipairs(UPDATE_FILES) do
             local sink = {}
-            local url = cachebust(RAW_BASE .. rel_path)
+            local url = cachebust(raw_base .. rel_path)
             local ok, code = https.request{
                 url = url,
                 sink = ltn12.sink.table(sink),
@@ -1476,6 +1506,19 @@ function NewsstandUI:_applyFilter(keep_page)
         list = saved
     end
 
+    -- Search: filter articles by title substring match.
+    if self.search_active and self.search_text and self.search_text ~= "" then
+        local needle = self.search_text:lower()
+        local matched = {}
+        for _, art in ipairs(list) do
+            local title = (art.title or ""):lower()
+            if title:find(needle, 1, true) then
+                table.insert(matched, art)
+            end
+        end
+        list = matched
+    end
+
     -- Always exclude sponsored / paid-content articles from the list.
     local unsponsored = {}
     for _, art in ipairs(list) do
@@ -1490,6 +1533,60 @@ function NewsstandUI:_applyFilter(keep_page)
         self.show_page = 1
     end
     self:_populateItems()
+end
+
+-- Open a dialog to enter a search string for filtering article titles.
+function NewsstandUI:_toggleSearch()
+    local dialog
+    dialog = InputDialog:new{
+        title      = _("Search Titles"),
+        input      = self.search_text,
+        input_hint = _("Search article titles"),
+        buttons    = {
+            {
+                {
+                    text     = _("Cancel"),
+                    id       = "close",
+                    callback = function()
+                        UIManager:close(dialog)
+                    end,
+                },
+                {
+                    text      = _("Clear"),
+                    callback = function()
+                        UIManager:close(dialog)
+                        self.search_text = ""
+                        self.search_active = false
+                        self:_updateFilterButton()
+                        self:_applyFilter()
+                    end,
+                },
+                {
+                    text      = _("Search"),
+                    is_enter_default = true,
+                    callback  = function()
+                        local val = dialog:getInputText() or ""
+                        self.search_text = val
+                        self.search_active = (val ~= "")
+                        self:_updateFilterButton()
+                        self:_applyFilter()
+                        UIManager:close(dialog)
+                    end,
+                },
+            },
+        },
+    }
+    UIManager:show(dialog)
+    dialog:onShowKeyboard()
+end
+
+-- Clear the active search and repopulate the list.  Called from the footer's
+-- clear button, which only appears when a search is active.
+function NewsstandUI:_clearSearch()
+    self.search_text = ""
+    self.search_active = false
+    self:_updateFilterButton()
+    self:_applyFilter()
 end
 
 -- Open a dialog to pick feed filter (multi-select) and unread/saved toggles.
@@ -1593,7 +1690,7 @@ function NewsstandUI:_openFilterDialog()
 
     dialog = ButtonDialog:new{
         title = _("Filter Feeds"),
-        title_align = "center",
+        title_align = "left",
         buttons = buttons,
     }
     UIManager:show(dialog)
@@ -1623,6 +1720,7 @@ function NewsstandUI:_updateFilterButton()
         label = label .. _("All Feeds")
     end
     local filters = {}
+    if self.search_active then table.insert(filters, _("Search")) end
     if self.filter_unread then table.insert(filters, _("Unread")) end
     if self.filter_saved  then table.insert(filters, _("Saved"))  end
     if #filters > 0 then
@@ -1630,6 +1728,12 @@ function NewsstandUI:_updateFilterButton()
     end
     self.filter_button:setText(label)
     self:_rebuildFooter()
+    -- Notify the outer group to relayout so the footer picks up the new
+    -- button widths (e.g. when "(Search)" is added/removed from the label).
+    self.outer_group:resetLayout()
+    UIManager:setDirty(self, function()
+        return "ui", self.dimen
+    end)
 end
 
 -- Rebuild footer layout after filter button text changes.
@@ -1638,8 +1742,10 @@ function NewsstandUI:_rebuildFooter()
     local filter_pad = PAD
     local nav_w = self.page_nav:getSize().w
     local filter_w = self.filter_button:getSize().w
-    local status_w = self.fetch_status and self.fetch_status:getSize().w or 0
-    local spacer_w = math.max(0, screen_w - filter_w - status_w - nav_w - filter_pad - PAD * 2)
+    local search_w = self.search_button:getSize().w
+    local status_w = self.fetch_status:getSize().w
+    local clear_w = self.search_active and self.clear_button:getSize().w or 0
+    local spacer_w = math.max(0, screen_w - filter_w - search_w - clear_w - status_w - nav_w - filter_pad - PAD)
 
     self.footer_group:clear()
     self.footer_group:resetLayout()
@@ -1647,6 +1753,10 @@ function NewsstandUI:_rebuildFooter()
     table.insert(self.footer_group, self.filter_button)
     table.insert(self.footer_group, self.fetch_status)
     table.insert(self.footer_group, HorizontalSpan:new{ width = spacer_w })
+    table.insert(self.footer_group, self.search_button)
+    if self.search_active then
+        table.insert(self.footer_group, self.clear_button)
+    end
     table.insert(self.footer_group, self.page_nav)
 end
 
@@ -1808,37 +1918,80 @@ end
 function NewsstandUI:_openPageJumpDialog()
     local pages = self.pages or 1
     local current = self.show_page or 1
+
     local dialog
-
-    local buttons = {}
-    local row = {}
-    for i = 1, pages do
-        local selected = (i == current)
-        table.insert(row, {
-            text     = tostring(i),
-            callback = function()
+    local buttons = {
+        -- Page adjustment buttons
+        {
+            { text = "-5", callback = function()
                 UIManager:close(dialog)
-                self.show_page = i
+                self.show_page = math.max(1, self.show_page - 5)
                 self:_populateItems()
-            end
-        })
-        if #row >= 5 then
-            table.insert(buttons, row)
-            row = {}
-        end
-    end
-    if #row > 0 then
-        table.insert(buttons, row)
-    end
-
-    table.insert(buttons, {{ text = _("Done"), callback = function() UIManager:close(dialog) end }})
+            end },
+            { text = "-1", callback = function()
+                UIManager:close(dialog)
+                self.show_page = math.max(1, self.show_page - 1)
+                self:_populateItems()
+            end },
+            { text = "+1", callback = function()
+                UIManager:close(dialog)
+                self.show_page = math.min(pages, self.show_page + 1)
+                self:_populateItems()
+            end },
+            { text = "+5", callback = function()
+                UIManager:close(dialog)
+                self.show_page = math.min(pages, self.show_page + 5)
+                self:_populateItems()
+            end },
+        },
+        -- Current page: click to enter a custom page number
+        {
+            { text = T(_("Page %1 of %2"), current, pages), callback = function()
+                UIManager:close(dialog)
+                self:_enterCustomPage()
+            end },
+        },
+        { { text = _("Done"), callback = function() UIManager:close(dialog) end } },
+    }
 
     dialog = ButtonDialog:new{
-        title     = T(_("Jump to Page (%1 of %2)"), current, pages),
-        title_align = "center",
+        title     = T(_("Jump to Page"), current, pages),
+        title_align = "left",
         buttons   = buttons,
     }
     UIManager:show(dialog)
+end
+
+-- Open an input dialog to jump directly to a specific page number.
+function NewsstandUI:_enterCustomPage()
+    local dialog
+    dialog = InputDialog:new{
+        title      = _("Jump to Page"),
+        input      = tostring(self.show_page or 1),
+        input_hint = _("Page number"),
+        buttons    = {
+            {
+                { text = _("Cancel"), id = "close", callback = function()
+                    UIManager:close(dialog)
+                end },
+                {
+                    text      = _("Go"),
+                    is_enter_default = true,
+                    callback  = function()
+                        local val = tonumber(dialog:getInputText() or "")
+                        if val then
+                            local pages = self.pages or 1
+                            self.show_page = math.max(1, math.min(pages, val))
+                            self:_populateItems()
+                        end
+                        UIManager:close(dialog)
+                    end,
+                },
+            },
+        },
+    }
+    UIManager:show(dialog)
+    dialog:onShowKeyboard()
 end
 
 function NewsstandUI:nextPage()

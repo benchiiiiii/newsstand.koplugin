@@ -41,6 +41,7 @@ local DEFAULT_ARTICLE_SETTINGS = {
     fulltext_enabled       = true,  -- fetch full article text for truncated feeds
     fulltext_url           = "https://ftr.fivefilters.net/makefulltextfeed.php",
     custom_dns             = false, -- use custom DNS resolver to bypass system DNS bugs
+    update_branch          = "main", -- Git branch to fetch plugin updates from ("main" or "develop")
 }
 
 -- Date (YYYY-MM-DD) of the last automatic background fetch.  Used to decide
@@ -121,6 +122,7 @@ function Config.getArticleSettings()
         fulltext_enabled       = ft,
         fulltext_url           = (saved and saved.fulltext_url)       or DEFAULT_ARTICLE_SETTINGS.fulltext_url,
         custom_dns             = cdns,
+        update_branch          = (saved and saved.update_branch)     or DEFAULT_ARTICLE_SETTINGS.update_branch,
     }
 end
 

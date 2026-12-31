@@ -18,6 +18,7 @@ local GestureRange    = require("ui/gesturerange")
 local HorizontalGroup = require("ui/widget/horizontalgroup")
 local HorizontalSpan  = require("ui/widget/horizontalspan")
 local InputContainer  = require("ui/widget/container/inputcontainer")
+local InputDialog     = require("ui/widget/inputdialog")
 local LineWidget      = require("ui/widget/linewidget")
 local Cache           = require("modules/data/cache")
 local lfs             = require("libs/libkoreader-lfs")
@@ -233,10 +234,10 @@ self.fetch_status = TextWidget:new{
     self.footer_group = HorizontalGroup:new{
         align = "center",
         HorizontalSpan:new{ width = filter_pad },
-        self.search_button,
         self.filter_button,
         self.fetch_status,
         HorizontalSpan:new{ width = spacer_w },
+        self.search_button,
         self.page_nav,
     }
     local footer = CenterContainer:new{
@@ -1728,9 +1729,10 @@ function NewsstandUI:_rebuildFooter()
     self.footer_group:clear()
     self.footer_group:resetLayout()
     table.insert(self.footer_group, HorizontalSpan:new{ width = filter_pad })
-    table.insert(self.footer_group, self.search_button)
     table.insert(self.footer_group, self.filter_button)
     table.insert(self.footer_group, self.fetch_status)
+    table.insert(self.footer_group, HorizontalSpan:new{ width = spacer_w })
+    table.insert(self.footer_group, self.search_button)
     table.insert(self.footer_group, HorizontalSpan:new{ width = spacer_w })
     table.insert(self.footer_group, self.page_nav)
 end

@@ -134,6 +134,14 @@ function SettingsUI:init()
     local row9 = makeRow(_("Custom DNS routing"), self.dns_val,
                          function() self:_toggleCustomDns() end)
 
+    -- ── Update branch ─────────────────────────────────────────────────────────
+    self.branch_val = TextWidget:new{
+        text = self.s.update_branch or "main",
+        face = VALUE_FACE,
+    }
+    local row10 = makeRow(_("Update branch"), self.branch_val,
+                          function() self:_toggleBranch() end)
+
     self.rows_group = VerticalGroup:new{
         align = "left",
         CenterContainer:new{ dimen = Geom:new{ w = popup_w, h = ROW_H }, row1 },
@@ -144,10 +152,11 @@ function SettingsUI:init()
         CenterContainer:new{ dimen = Geom:new{ w = popup_w, h = ROW_H }, row7 },
         CenterContainer:new{ dimen = Geom:new{ w = popup_w, h = ROW_H }, row8 },
         CenterContainer:new{ dimen = Geom:new{ w = popup_w, h = ROW_H }, row9 },
+    CenterContainer:new{ dimen = Geom:new{ w = popup_w, h = ROW_H }, row10 },
     }
 
     -- ── Popup frame ───────────────────────────────────────────────────────────
-    local rows_content_h = ROW_H * 8
+    local rows_content_h = ROW_H * 9
     local popup_h        = title_bar_h + rows_content_h + 2 * Size.border.window
 
     local popup = FrameContainer:new{
@@ -268,6 +277,16 @@ function SettingsUI:_toggleCustomDns()
     self.s.custom_dns = not self.s.custom_dns
     Config.saveArticleSettings(self.s)
     self.dns_val:setText(self.s.custom_dns and _("On") or _("Off"))
+    self.rows_group:resetLayout()
+    UIManager:setDirty(self, function() return "ui", self.dimen end)
+end
+
+function SettingsUI:_toggleBranch()
+    local current = self.s.update_branch or "main"
+    local next_branch = (current == "main") and "develop" or "main"
+    self.s.update_branch = next_branch
+    Config.saveArticleSettings(self.s)
+    self.branch_val:setText(next_branch)
     self.rows_group:resetLayout()
     UIManager:setDirty(self, function() return "ui", self.dimen end)
 end

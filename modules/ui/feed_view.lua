@@ -1204,9 +1204,19 @@ local UPDATE_FILES = {
     "modules/ui/native_status_bar.lua",
 }
 
-local RAW_BASE = "https://raw.githubusercontent.com/benchiiiiii/newsstand.koplugin/main/"
+local RAW_BASE_MAIN  = "https://raw.githubusercontent.com/benchiiiiii/newsstand.koplugin/main/"
+local RAW_BASE_DEV   = "https://raw.githubusercontent.com/benchiiiiii/newsstand.koplugin/develop/"
 
-local META_URL = "https://raw.githubusercontent.com/benchiiiiii/newsstand.koplugin/main/_meta.lua"
+-- Return the raw GitHub base URL for the configured update branch.
+local function rawBaseFor(branch)
+    if branch == "develop" then return RAW_BASE_DEV end
+    return RAW_BASE_MAIN  -- default to main for "main" or anything else
+end
+
+-- Build the _meta.lua URL for the configured update branch.
+local function metaUrlFor(branch)
+    return rawBaseFor(branch) .. "_meta.lua"
+end
 
 -- Append a cache-busting query param so GitHub's raw CDN always serves
 -- fresh content instead of a stale cached copy of _meta.lua / plugin files.
@@ -1235,13 +1245,15 @@ function NewsstandUI:_checkForUpdate()
         local https = require("ssl.https")
         local ltn12 = require("ltn12")
         local socketutil = require("socketutil")
+        local Config     = require("modules/data/config")
         local sink = {}
         socketutil:set_timeout(
             socketutil.LARGE_BLOCK_TIMEOUT,
             socketutil.LARGE_TOTAL_TIMEOUT
         )
+        local branch = Config.getArticleSettings().update_branch or "main"
         local ok, code, _, status = https.request{
-            url  = cachebust(META_URL),
+            url  = cachebust(metaUrlFor(branch)),
             sink = ltn12.sink.table(sink),
         }
         socketutil:reset_timeout()
@@ -1343,11 +1355,15 @@ function NewsstandUI:_performUpdate()
         local https = require("ssl.https")
         local ltn12 = require("ltn12")
         local socketutil = require("socketutil")
+        local Config     = require("modules/data/config")
+
+        local branch = Config.getArticleSettings().update_branch or "main"
+        local raw_base = rawBaseFor(branch)
 
         local all_ok = true
         for _, rel_path in ipairs(UPDATE_FILES) do
             local sink = {}
-            local url = cachebust(RAW_BASE .. rel_path)
+            local url = cachebust(raw_base .. rel_path)
             local ok, code = https.request{
                 url = url,
                 sink = ltn12.sink.table(sink),

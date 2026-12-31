@@ -151,7 +151,7 @@ function NewsstandUI:init()
 
     -- ── Pagination footer ────────────────────────────────────────────────────
     self.search_button = Button:new{
-        text       = Icons.SEARCH .. "  " .. _("Search"),
+        text       = Icons.SEARCH,
         callback   = function() self:_toggleSearch() end,
         bordersize = 0,
     }
@@ -230,12 +230,12 @@ self.fetch_status = TextWidget:new{
     }
 
     -- Footer: filter button left-aligned, page nav right-aligned.
-    local filter_pad = PAD
+    local filter_pad = math.floor(PAD / 2)
     local nav_w = self.page_nav:getSize().w
     local filter_w = self.filter_button:getSize().w
     local search_w = self.search_button:getSize().w
     local status_w = self.fetch_status:getSize().w
-    local spacer_w = math.max(0, screen_w - filter_w - search_w - status_w - nav_w - filter_pad - PAD * 2)
+    local spacer_w = math.max(0, screen_w - filter_w - search_w - status_w - nav_w - filter_pad - PAD)
     self.footer_group = HorizontalGroup:new{
         align = "center",
         HorizontalSpan:new{ width = filter_pad },
@@ -1739,13 +1739,13 @@ end
 -- Rebuild footer layout after filter button text changes.
 function NewsstandUI:_rebuildFooter()
     local screen_w = Screen:getWidth()
-    local filter_pad = PAD
+    local filter_pad = math.floor(PAD / 2)
     local nav_w = self.page_nav:getSize().w
     local filter_w = self.filter_button:getSize().w
     local search_w = self.search_button:getSize().w
     local clear_w = self.search_active and self.clear_button:getSize().w or 0
     local status_w = self.fetch_status and self.fetch_status:getSize().w or 0
-    local spacer_w = math.max(0, screen_w - filter_w - search_w - clear_w - status_w - nav_w - filter_pad - PAD * 2)
+    local spacer_w = math.max(0, screen_w - filter_w - search_w - clear_w - status_w - nav_w - filter_pad - PAD)
 
     self.footer_group:clear()
     self.footer_group:resetLayout()

@@ -220,7 +220,7 @@ self.fetch_status = TextWidget:new{
     max_label:free()
 
     self.page_nav = HorizontalGroup:new{
-        align = "left",
+        align = "center",
         self.prev_button,
         CenterContainer:new{
             dimen = Geom:new{ w = label_area_w, h = btn_h },

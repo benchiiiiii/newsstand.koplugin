@@ -108,7 +108,7 @@ local NewsstandUI = InputContainer:extend{
     show_page      = 1,
     articles       = {},     -- all articles (unfiltered)
     filtered       = nil,    -- filtered subset, or nil when showing all
-    filter_feeds  = nil,    -- nil = show all feeds, or table {[feed_name]=true} for specific feeds
+    filter_feeds  = nil,    -- nil = show all feeds, or table {[provider_name]=true} for specific providers
     filter_unread  = false,  -- when true, show only unread articles
     filter_saved   = false,  -- when true, show only saved articles
     search_text    = "",     -- current search string (filters article titles)
@@ -1547,6 +1547,25 @@ function NewsstandUI:_performUpdate(commit_sha)
     poll()
 end
 
+-- Extract the provider name from a feed source name.
+-- Feed names look like "Provider - Section" (e.g. "New York Times - Home").
+-- Everything before the last " - " separator is the provider; feeds without
+-- " - " are their own provider.
+--   "New York Times - Home"  → "New York Times"
+--   "BBC - World - News"     → "BBC - World"
+--   "SoloFeed"               → "SoloFeed"
+local function providerOf(source)
+    if not source then return nil end
+    local i = #source
+    while i >= 3 do
+        if source:sub(i - 2, i) == " - " then
+            return source:sub(1, i - 3)
+        end
+        i = i - 1
+    end
+    return source
+end
+
 -- Title keywords that mark an article as sponsored / paid content.
 -- Articles whose title contains any of these are excluded from the feed list.
 local SPONSORED_KEYWORDS = {
@@ -1577,7 +1596,7 @@ function NewsstandUI:_applyFilter(keep_page)
     elseif self.filter_feeds then
         local by_feeds = {}
         for _, art in ipairs(list) do
-            if self.filter_feeds[art.source] then
+            if self.filter_feeds[providerOf(art.source)] then
                 table.insert(by_feeds, art)
             end
         end
@@ -1687,16 +1706,18 @@ end
 
 -- Open a dialog to pick feed filter (multi-select) and unread/saved toggles.
 function NewsstandUI:_openFilterDialog()
-    -- Collect unique feed names from articles
+    -- Collect unique providers from articles (e.g. "New York Times" for both
+    -- "New York Times - Home" and "New York Times - World").
     local seen = {}
-    local feed_names = {}
+    local provider_names = {}
     for _, art in ipairs(self.articles) do
-        if art.source and not seen[art.source] then
-            seen[art.source] = true
-            table.insert(feed_names, art.source)
+        local prov = providerOf(art.source)
+        if prov and not seen[prov] then
+            seen[prov] = true
+            table.insert(provider_names, prov)
         end
     end
-    table.sort(feed_names)
+    table.sort(provider_names)
 
     local check = "\u{2611}"  -- ☑ checked
     local uncheck = "\u{2610}" -- ☐ unchecked
@@ -1743,11 +1764,11 @@ function NewsstandUI:_openFilterDialog()
         end
     }})
 
-    -- Individual feeds with checkboxes (two per row).  Toggling a feed when
-    -- currently in "All Feeds" mode starts a new selection with just that feed.
-    -- Further toggles add/remove from the selection.
+    -- Individual providers with checkboxes (two per row).  Toggling a provider
+    -- when currently in "All Feeds" mode starts a new selection with just that
+    -- provider.  Further toggles add/remove from the selection.
     local row = {}
-    for _, name in ipairs(feed_names) do
+    for _, name in ipairs(provider_names) do
         local selected = self.filter_feeds and self.filter_feeds[name]
         table.insert(row, {
             text = (selected and check or uncheck) .. "  " .. name,

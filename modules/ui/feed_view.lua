@@ -147,7 +147,18 @@ function NewsstandUI:init()
         button_pad    = Screen:scaleBySize(10),
     }
     local native_status_bar_h = self.native_status_bar:getHeight()
+    self.native_status_bar_h  = native_status_bar_h
     local title_h = 0  -- no separate title bar; title lives in the status bar
+
+    -- ── Top bar tap: show KOReader's main menu on blank areas of the top bar ─
+    -- (like tapping the top of the screen in a book reader).  Existing
+    -- clickable areas (hamburger, close, time, battery) are excluded below.
+    self.ges_events.TapTopBar = {
+        GestureRange:new{
+            ges   = "tap",
+            range = Geom:new{ x = 0, y = 0, w = screen_w, h = native_status_bar_h },
+        },
+    }
 
     -- ── Pagination footer ────────────────────────────────────────────────────
     self.search_button = Button:new{
@@ -2115,6 +2126,38 @@ function NewsstandUI:onSwipeRightEdge(_, ges_ev)
         return true
     end
     return false
+end
+
+-- Tap on the top bar: show KOReader's main menu (like tapping the top of the
+-- screen in a book reader).  Existing clickable areas (hamburger menu on the
+-- left, close button on the right) are excluded so they keep their own behavior.
+function NewsstandUI:onTapTopBar(_, ges_ev)
+    local pos = ges_ev.pos
+    if not pos then return false end
+
+    local button_size = Screen:scaleBySize(32)
+    local pad = Screen:scaleBySize(10)
+    local left_zone_w = button_size + pad      -- hamburger menu area
+    local right_zone_w = button_size + pad     -- close button area
+
+    -- Don't intercept taps on existing clickable areas.
+    if pos.x < left_zone_w then
+        return false  -- let the hamburger menu handle it
+    end
+    if pos.x > self.screen_w - right_zone_w then
+        return false  -- let the close button handle it
+    end
+
+    -- Show KOReader's main menu.
+    local ok, err = pcall(function()
+        UIManager:showMainMenu()
+    end)
+    if not ok then
+        UIManager:show(Notification:new{
+            text = _("Could not open main menu"),
+        })
+    end
+    return true
 end
 
 -- Adjust frontlight brightness by delta (positive = brighter).

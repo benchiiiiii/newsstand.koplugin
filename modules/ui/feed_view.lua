@@ -1865,6 +1865,8 @@ function NewsstandUI:_populateItems(thumbnails_only)
     local content_h   = page_count * ITEM_HEIGHT
                       + math.max(0, page_count - 1) * sep_h
     local remaining   = math.max(0, self.list_h - content_h)
+    local art_settings = require("modules/data/config").getArticleSettings()
+
     local gap_count   = math.max(1, page_count - 1)
     -- Cap the inter-article gap so articles don't drift far apart on tall
     -- screens; leftover space flows to the bottom spacer instead.  When the
@@ -1874,7 +1876,6 @@ function NewsstandUI:_populateItems(thumbnails_only)
     local extra_px    = math.max(0, ((page_count > 1) and (remaining - gap * gap_count) or remaining) - top_gap)
     self.list_spacer.width = extra_px
 
-    local art_settings = require("modules/data/config").getArticleSettings()
     for i = start_idx, end_idx do
         local item = ArticleItem:new{
             width        = self.item_width,

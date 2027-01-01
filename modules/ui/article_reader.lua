@@ -864,9 +864,13 @@ function ArticleReader.open(args, before_show)
     local needs_ft = Parser.needsFullText(art)
     local online   = NetworkMgr:isConnected()
 
+    -- linked articles show a shorter status string
+    local msg_text = _("Fetching ") .. (art.title or "")
+    if art.title and art.title:find("Linked Article") then
+        msg_text = _("Fetching Linked Article")
+    end
     local msg = InfoMessage:new{
-        text = (needs_ft and online and _("Fetching full text: ") or _("Opening "))
-            .. (art.title or ""),
+        text = (needs_ft and online and msg_text or _("Opening ")),
     }
     UIManager:show(msg)
     UIManager:forceRePaint()
@@ -1015,6 +1019,22 @@ function ArticleReader:_onLinkTapped(link)
     end
 end
 
+-- Extract host from URL for use as article source (e.g. "nytimes.com").
+local function urlHost(u)
+    if not u then return nil end
+    -- protocol-relative //example.com/path
+    local host = u:match("^//([^/]+)")
+    if host then return host end
+    -- http/https://example.com/path
+    host = u:match("^[%w%+%-]+://([^/]+)")
+    if host then
+        -- strip userinfo if present: user:pass@host
+        host = host:match("^[^@]*@(.+)$") or host
+        return host
+    end
+    return nil
+end
+
 -- Open an external link right in Newsstand via the full-text extractor.
 -- The new article remembers where we came from so tapping its back icon
 -- returns here, on the page we were reading.
@@ -1023,14 +1043,14 @@ function ArticleReader:_openLink(url)
     local page = html and html.page_number or 1
 
     -- Build a minimal article record for the link target.
-    -- source / author / date are left nil/empty and will be extracted from the
-    -- full-text HTML when the article is opened (see Parser:ensureFullText).
+    -- source extracted from URL host; author/date will be filled in from
+    -- full-text HTML by Parser:ensureFullText when available.
     local link_article = {
         title     = _("Linked Article"),
         link      = url,
         content   = "",
         full_text = "",
-        source    = nil,
+        source    = urlHost(url),
         date      = "",
         author    = nil,
     }

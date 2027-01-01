@@ -614,7 +614,7 @@ function ArticleReader:init()
     }
 
     self.label_row = HorizontalGroup:new{
-        align = "center",  -- vertically center within its row
+        align = "right",  -- right-align buttons/label with percentage below
         self.prev_page_btn,
         HorizontalSpan:new{ width = Screen:scaleBySize(8) },
         self.page_label,

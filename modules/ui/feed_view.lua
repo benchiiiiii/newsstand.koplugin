@@ -2214,63 +2214,69 @@ function NewsstandUI:onTapTopBar(widget, ges_ev)
         return false  -- let the close button handle it
     end
 
-    -- Toggle KOReader's main menu if it's already on screen; otherwise open it.
-    -- Bookshelf registers its entries (Open Bookshelf, Settings, About, etc.)
-    -- on this menu via addToMainMenu, so it shows bookshelf's actual options.
+    -- Open KOReader's main menu (the "top shelf" menu).  Bookshelf registers its
+    -- entries (Open Bookshelf, Settings, About, etc.) on this menu via
+    -- addToMainMenu, so it shows bookshelf's actual options.  Single tap to
+    -- open; the menu closes itself (tap outside / select an item).  When it
+    -- closes we repaint Newsstand so its input zones work again.
     local opened = false
     local ok, err = pcall(function()
         -- Try FileManager context first (Newsstand usually runs over FileManager)
         local ok_fm, FM = pcall(require, "apps/filemanager/filemanager")
         local fm = ok_fm and FM and FM.instance
         if fm then
-            -- If the menu is already showing, close it (toggle behavior) so
-            -- taps return to Newsstand underneath.
             if fm.menu and UIManager:isWidgetShown(fm.menu) then
-                UIManager:close(fm.menu)
-                UIManager:setDirty("all", "full")
+                -- Already open; leave it, KOReader will close it on its own.
                 opened = true
                 return
             end
-            -- Prefer FileManager's own menu-open method, which sets up proper
+            -- Prefer FileManager's own menu-open method: it sets up proper
             -- close zones (tap outside to dismiss) that a bare UIManager:show
             -- does not provide.
             if type(fm.onMenuTap) == "function" then
                 fm:onMenuTap()
                 opened = true
-                return
-            end
-            if fm.menu then
+            elseif fm.menu then
                 if type(fm.menu.setUpdateItemTable) == "function" then
                     pcall(fm.menu.setUpdateItemTable, fm.menu)
                 end
                 UIManager:show(fm.menu)
                 opened = true
-                return
             end
         end
         -- Try ReaderUI context (if a book is open)
-        local ok_rui, RUI = pcall(require, "apps/reader/readerui")
-        local rui = ok_rui and RUI and RUI.instance
-        if rui then
-            if rui.menu and UIManager:isWidgetShown(rui.menu) then
-                UIManager:close(rui.menu)
-                UIManager:setDirty("all", "full")
-                opened = true
-                return
-            end
-            if type(rui.onMenuTap) == "function" then
-                rui:onMenuTap()
-                opened = true
-                return
-            end
-            if rui.menu then
-                if type(rui.menu.setUpdateItemTable) == "function" then
-                    pcall(rui.menu.setUpdateItemTable, rui.menu)
+        if not opened then
+            local ok_rui, RUI = pcall(require, "apps/reader/readerui")
+            local rui = ok_rui and RUI and RUI.instance
+            if rui then
+                if rui.menu and UIManager:isWidgetShown(rui.menu) then
+                    opened = true
+                elseif type(rui.onMenuTap) == "function" then
+                    rui:onMenuTap()
+                    opened = true
+                elseif rui.menu then
+                    if type(rui.menu.setUpdateItemTable) == "function" then
+                        pcall(rui.menu.setUpdateItemTable, rui.menu)
+                    end
+                    UIManager:show(rui.menu)
+                    opened = true
                 end
-                UIManager:show(rui.menu)
-                opened = true
-                return
             end
+        end
+        -- Once KOReader's menu is on screen, poll until it closes, then
+        -- repaint Newsstand so its buttons (hamburger, close, items) work again.
+        if opened then
+            local function repaint_when_closed()
+                local still_fm = fm and fm.menu and UIManager:isWidgetShown(fm.menu)
+                local still_rui = rui and rui.menu and UIManager:isWidgetShown(rui.menu)
+                if not still_fm and not still_rui then
+                    UIManager:setDirty("all", "full")
+                    UIManager:forceRePaint()
+                else
+                    UIManager:scheduleIn(0.5, repaint_when_closed)
+                end
+            end
+            UIManager:scheduleIn(0.5, repaint_when_closed)
         end
     end)
     if not ok then

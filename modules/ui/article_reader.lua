@@ -70,14 +70,14 @@ end
 local Dates = require("modules/data/dates")
 local formatDate = function(raw) return Dates.formatDate(raw) end
 
--- Estimate reading time from plain text (~200 wpm).  Returns "~N min read"
+-- Estimate reading time from plain text (~200 wpm).  Returns "N min read"
 -- or nil when the text is too short to be worth displaying.
 local function readingTime(text)
     if not text or text == "" then return nil end
     local words = 0
     for _ in text:gmatch("%S+") do words = words + 1 end
     local mins = math.max(1, math.ceil(words / 200))
-    return "~" .. mins .. " min read"
+    return mins .. " min read"
 end
 
 -- Remove the first <h1/h2/h3> from html whose plain text matches title.
@@ -151,6 +151,7 @@ local ArticleReader = InputContainer:extend{
     start_page    = 1,     -- page to open on (restored "remember my place" position)
     parent_article = nil,  -- article we came from (linked article): back returns to it
     parent_page   = 1,     -- page we were on when the linked article was opened
+    _from_link    = false, -- set true when opened via _openLink(); back nav only for this case
     html_widget   = nil,   -- the HtmlBoxWidget that lays out pages
     page_label    = nil,   -- "Page X of Y" status text
     label_span    = nil,   -- spacer pushing the page label to the right edge
@@ -250,7 +251,7 @@ function ArticleReader:init()
     table.insert(content_parts,
         '<h1>' .. escapeHtml(self.article.title) .. '</h1>')
 
-    -- Meta line 1: "Source · Author"
+    -- Meta line 1: "Source | Author"
     local meta1_parts = {}
     if self.article.source and self.article.source ~= "" then
         table.insert(meta1_parts, escapeHtml(self.article.source))
@@ -260,10 +261,10 @@ function ArticleReader:init()
     end
     if #meta1_parts > 0 then
         table.insert(content_parts,
-            '<p class="meta">' .. table.concat(meta1_parts, " &middot; ") .. '</p>')
+            '<p class="meta">' .. table.concat(meta1_parts, " | ") .. '</p>')
     end
 
-    -- Meta line 2: "Date · reading time" (kept on its own line with minimal gap)
+    -- Meta line 2: "Date | reading time" (kept on its own line with minimal gap)
     local meta2_parts = {}
     local fmt_date = formatDate(self.article.date)
     if fmt_date then
@@ -275,7 +276,7 @@ function ArticleReader:init()
     end
     if #meta2_parts > 0 then
         table.insert(content_parts,
-            '<p class="meta">' .. table.concat(meta2_parts, " &middot; ") .. '</p>')
+            '<p class="meta">' .. table.concat(meta2_parts, " | ") .. '</p>')
     end
 
     table.insert(content_parts, '<hr>')
@@ -766,10 +767,22 @@ function ArticleReader:_turnPage(delta)
     if not html then return end
     local new_page = html.page_number + delta
     if new_page < 1 then
+        -- At first page going back: if from a linked article, return to parent;
+        -- otherwise go to previous article in list.
+        if self._from_link then
+            self:_goBack()
+            return
+        end
         self:_navigateTo(self.article_index - 1)
         return
     end
     if new_page > html.page_count then
+        -- At last page going forward: if from a linked article, return to parent;
+        -- otherwise go to next article in list.
+        if self._from_link then
+            self:_goBack()
+            return
+        end
         self:_navigateTo(self.article_index + 1)
         return
     end
@@ -797,8 +810,31 @@ function ArticleReader:_retreatPage()
     self:_turnPage(-1)
 end
 
--- Close this reader and return straight to the feed view.
+-- Close this reader and return to the feed view (or parent article if coming
+-- from a linked article opener).  The _from_link flag is set by _openLink();
+-- only when it is true do we navigate directly to the parent article.
 function ArticleReader:_goBack()
+    if self._from_link and self.parent_article then
+      -- We came from a linked article opener; navigate directly to the parent.
+      local parent_idx = nil
+      if self.articles then
+          for i, art in ipairs(self.articles) do
+              if art == self.parent_article or art.link == self.parent_article.link then
+                  parent_idx = i
+                  break
+              end
+          end
+      end
+      if parent_idx then
+          self:_navigateTo(parent_idx)
+          -- Reset flag so subsequent back presses go to feed view, not loop.
+          self._from_link = false
+          return
+      end
+    end
+    -- Normal close: return to feed view.  Clear parent tracking globals.
+    _PARENT_ARTICLE_LINK = nil
+    _PARENT_ARTICLE_PAGE = nil
     self:onClose()
 end
 
@@ -1004,16 +1040,17 @@ function ArticleReader:_openLink(url)
     local page = html and html.page_number or 1
 
     -- Build a minimal article record for the link target.
-    -- source / author / date are left nil/empty and will be extracted from the
-    -- full-text HTML when the article is opened (see Parser:ensureFullText).
+    -- Inherit source/author/date from the parent article so the info line
+    -- shows News Provider and Author(s) on one line, then date and time to
+    -- read on the second line, just like a regular article.
     local link_article = {
         title     = _("Linked Article"),
         link      = url,
         content   = "",
         full_text = "",
-        source    = nil,
-        date      = "",
-        author    = nil,
+        source    = self.article.source,
+        date      = self.article.date,
+        author    = self.article.author,
     }
     -- Add to the articles list so saving persists (Cache.saveArticles saves
     -- the whole list). Without this, the saved flag and downloaded content
@@ -1026,8 +1063,10 @@ function ArticleReader:_openLink(url)
         -- link_article was just appended above, so its index is #self.articles
         article_index = #self.articles,
         on_close      = self.on_close,
+        on_exit       = self.on_exit,  -- fully exit the plugin when "Exit Plugin" is chosen
         parent_article = self.article,
         parent_page   = page,
+        _from_link    = true,
     }, function()
         self._navigating = true  -- suppress on_close callback
         UIManager:close(self)
@@ -1202,10 +1241,12 @@ function ArticleReader:onSwipe(_, ges_ev)
         self:_turnPage(-1)      -- swipe right → previous page (→ prev article on first page)
         return true
     elseif ges_ev.direction == "north" then
-        self:_navigateTo(self.article_index + 1)  -- swipe up → next article
+        -- swipe up → next article (or back to parent if from linked article)
+        if self._from_link then self:_goBack() else self:_navigateTo(self.article_index + 1) end
         return true
     elseif ges_ev.direction == "south" then
-        self:_navigateTo(self.article_index - 1)  -- swipe down → previous article
+        -- swipe down → previous article (or back to parent if from linked article)
+        if self._from_link then self:_goBack() else self:_navigateTo(self.article_index - 1) end
         return true
     elseif ges_ev.direction == "northeast"
         or ges_ev.direction == "northwest"

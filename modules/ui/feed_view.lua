@@ -5,7 +5,6 @@
 
 local Button          = require("ui/widget/button")
 local ButtonDialog    = require("ui/widget/buttondialog")
-local Menu            = require("ui/widget/menu")
 local CenterContainer = require("ui/widget/container/centercontainer")
 local InfoMessage     = require("ui/widget/infomessage")
 local Config          = require("modules/data/config")
@@ -106,7 +105,7 @@ local NewsstandUI = InputContainer:extend{
     show_page      = 1,
     articles       = {},     -- all articles (unfiltered)
     filtered       = nil,    -- filtered subset, or nil when showing all
-    filter_feeds  = nil,    -- nil = show all feeds, or table {[feed_name]=true} for specific feeds
+    filter_feeds  = nil,    -- nil = show all feeds, or table {[provider_name]=true} for specific providers
     filter_unread  = false,  -- when true, show only unread articles
     filter_saved   = false,  -- when true, show only saved articles
     search_text    = "",     -- current search string (filters article titles)
@@ -297,9 +296,22 @@ self.fetch_status = TextWidget:new{
         self.outer_group,
     }
 
-    -- Load from cache immediately (non-blocking).  If the cache is empty the
-    -- user will see a prompt to tap the refresh button.
     self:_loadFromCache()
+
+    -- Restore saved feed view page from last session, clamped to valid range.
+    local saved_page = Config.getLastFeedPage()
+    if saved_page and saved_page > 1 then
+        self.show_page = saved_page
+    end
+
+    local pages = math.max(1, math.ceil(#self.articles / self.items_per_page))
+    if self.show_page > pages then
+        self.show_page = pages
+    end
+
+    -- _loadFromCache() already called _populateItems() with show_page=1
+    -- (via _applyFilter). Repopulate with the restored page.
+    self:_populateItems()
 
     -- If the user exited while reading an article last time, return them to
     -- that same article and page ("remember my place").
@@ -365,11 +377,24 @@ function NewsstandUI:_restoreLastRead()
         article_index = idx,
         start_page    = last.page,
         on_close = function()
+            -- Restore parent article position if coming from a linked article
+            if _PARENT_ARTICLE_LINK and _PARENT_ARTICLE_PAGE then
+                for i, art in ipairs(self.articles) do
+                    if art.link == _PARENT_ARTICLE_LINK then
+                        -- Parent article found; save state and repopulate
+                        -- showing the parent article at the saved page
+                        Cache.saveArticles(self.articles)
+                        self:_populateItems()
+                        -- The feed view now displays the parent article
+                        -- The reader can be reopened at this article's position
+                        _PARENT_ARTICLE_LINK = nil
+                        _PARENT_ARTICLE_PAGE = nil
+                        return
+                    end
+                end
+            end
             Cache.saveArticles(self.articles)
             self:_populateItems()
-        end,
-        on_exit = function()
-            self:onClose()
         end,
     }
 end
@@ -378,6 +403,9 @@ end
 -- Runs in a background subprocess so the UI stays responsive.  Fetch progress
 -- is shown in the footer beside "All Feeds" instead of taking over the screen.
 function NewsstandUI:_fetch()
+    -- New content may change page count; clear saved page so we start at page 1.
+    Config.clearLastFeedPage()
+
     -- Save downloaded thumbnail paths before the cache is reloaded below.
     if self._thumb_unsaved then
         self._thumb_unsaved = false
@@ -719,6 +747,9 @@ end
 -- existing cache (replacing any articles from the same feed source), then
 -- repopulates the list.
 function NewsstandUI:_reloadSingleFeed(feed_name)
+    -- New content may change page count; clear saved page so we start at page 1.
+    Config.clearLastFeedPage()
+
     local feeds = Config.getFeeds()
     local target = nil
     for _, feed in ipairs(feeds) do
@@ -1098,66 +1129,6 @@ function NewsstandUI:_openMenu()
     UIManager:show(dialog)
 end
 
--- Show a bookshelf-style full-screen start menu (separate from the hamburger
--- menu).  Large, prominent buttons stacked vertically like a home screen
--- launcher, inspired by bookshelf.koplugin's start menu.
-function NewsstandUI:_openBookshelfMenu()
-    local Screen = require("device").screen
-    local sw, sh = Screen:getWidth(), Screen:getHeight()
-
-    local dialog
-    local closed = false
-    local function close_dlg()
-        if closed then return end
-        closed = true
-        UIManager:close(dialog)
-    end
-
-    local items = {
-        { text = Icons.FETCH .. "  " .. _("Fetch Articles"), callback = function()
-            close_dlg()
-            local ConfirmBox = require("ui/widget/confirmbox")
-            UIManager:show(ConfirmBox:new{
-                text = _("Fetch articles from all feeds?\nThis may take a moment."),
-                ok_text = _("Fetch"),
-                ok_callback = function()
-                    UIManager:nextTick(function() self:_fetch() end)
-                end,
-            })
-        end },
-        { text = Icons.FEEDS .. "  " .. _("All Feeds"), callback = function()
-            close_dlg()
-        end },
-        { text = Icons.SETTINGS .. "  " .. _("Settings"), callback = function()
-            close_dlg()
-            self:_openSettings()
-        end },
-        { text = Icons.SETTINGS .. "  " .. _("Reader Settings"), callback = function()
-            close_dlg()
-            local ReaderSettingsUI = require("modules/ui/reader_settings")
-            UIManager:show(ReaderSettingsUI:new{})
-        end },
-        { text = Icons.INFO .. "  " .. _("About"), callback = function()
-            close_dlg()
-            self:_openAbout()
-        end },
-        { text = Icons.EXIT .. "  " .. _("Exit Plugin"), callback = function()
-            close_dlg()
-            self:onClose()
-        end },
-    }
-
-    dialog = Menu:new{
-        title = _("Newsstand"),
-        item_table = items,
-        width   = sw,
-        height  = sh,
-        is_borderless = true,
-        is_popout     = false,
-    }
-    UIManager:show(dialog)
-end
-
 -- Wipe the article cache and images (no confirmation).
 function NewsstandUI:_clearCache()
     local saved = Cache.clearCache()
@@ -1355,7 +1326,9 @@ local function cachebust(url)
     return url .. "?t=" .. tostring(os.time())
 end
 
--- Check GitHub for the latest version and offer to auto-update if newer.
+-- Check GitHub for the latest version on the configured update branch and
+-- offer to auto-update if a newer version exists.  Fetches remote _meta.lua
+-- to read the version string.
 function NewsstandUI:_checkForUpdate()
     local NetworkMgr = require("ui/network/manager")
     if not NetworkMgr:isConnected() then
@@ -1383,8 +1356,10 @@ function NewsstandUI:_checkForUpdate()
             socketutil.LARGE_TOTAL_TIMEOUT
         )
         local branch = Config.getArticleSettings().update_branch or "main"
+        -- Fetch remote _meta.lua to read both version and commit
+        local url = cachebust(rawBaseFor(branch) .. "_meta.lua")
         local ok, code, _, status = https.request{
-            url  = cachebust(metaUrlFor(branch)),
+            url  = url,
             sink = ltn12.sink.table(sink),
         }
         socketutil:reset_timeout()
@@ -1418,26 +1393,25 @@ function NewsstandUI:_checkForUpdate()
             UIManager:close(msg)
             self._update_check_pid = nil
             local f = io.open(tmpfile, "r")
-            local remote_version = f and f:read("*a") or ""
+            local data = f and f:read("*a") or ""
             if f then f:close() end
             os.remove(tmpfile)
             self._update_check_tmpfile = nil
 
+            local remote_version = data:match("([^|]*)")
+
             if remote_version and remote_version ~= "" and remote_version ~= LOCAL_VERSION then
                 local ConfirmBox = require("ui/widget/confirmbox")
                 local dialog
-                local auto_armed = true
                 local function proceed()
-                    auto_armed = false
                     UIManager:close(dialog)
                     self:_performUpdate()
                 end
                 local function dismiss()
-                    auto_armed = false
                     UIManager:close(dialog)
                 end
                 dialog = ConfirmBox:new{
-                    text = T(_("UPDATE AVAILABLE\n\nCurrent version: v%1\nUpdated version: v%2"), LOCAL_VERSION, remote_version),
+                    text = T(_("UPDATE AVAILABLE\nCurrent version: %1\nUpdated version: %2"), LOCAL_VERSION, remote_version),
                     ok_text = _("Proceed"),
                     ok_callback = proceed,
                     cancel_text = _("Dismiss"),
@@ -1539,6 +1513,8 @@ function NewsstandUI:_performUpdate()
             self._update_check_tmpfile = nil
 
             if ok then
+                -- Remember the new version so we don't re-prompt next open.
+                Config.saveLastUpdateCommit(LOCAL_VERSION)
                 -- Close the plugin UI so the new files take effect on next open.
                 UIManager:close(self)
                 -- Flush filesystem buffers so the newly written plugin files
@@ -1562,6 +1538,25 @@ function NewsstandUI:_performUpdate()
         UIManager:scheduleIn(0.5, poll)
     end
     poll()
+end
+
+-- Extract the provider name from a feed source name.
+-- Feed names look like "Provider - Section" (e.g. "New York Times - Home").
+-- Everything before the last " - " separator is the provider; feeds without
+-- " - " are their own provider.
+--   "New York Times - Home"  → "New York Times"
+--   "BBC - World - News"     → "BBC - World"
+--   "SoloFeed"               → "SoloFeed"
+local function providerOf(source)
+    if not source then return nil end
+    local i = #source
+    while i >= 3 do
+        if source:sub(i - 2, i) == " - " then
+            return source:sub(1, i - 3)
+        end
+        i = i - 1
+    end
+    return source
 end
 
 -- Title keywords that mark an article as sponsored / paid content.
@@ -1594,7 +1589,7 @@ function NewsstandUI:_applyFilter(keep_page)
     elseif self.filter_feeds then
         local by_feeds = {}
         for _, art in ipairs(list) do
-            if self.filter_feeds[art.source] then
+            if self.filter_feeds[providerOf(art.source)] then
                 table.insert(by_feeds, art)
             end
         end
@@ -1704,16 +1699,18 @@ end
 
 -- Open a dialog to pick feed filter (multi-select) and unread/saved toggles.
 function NewsstandUI:_openFilterDialog()
-    -- Collect unique feed names from articles
+    -- Collect unique providers from articles (e.g. "New York Times" for both
+    -- "New York Times - Home" and "New York Times - World").
     local seen = {}
-    local feed_names = {}
+    local provider_names = {}
     for _, art in ipairs(self.articles) do
-        if art.source and not seen[art.source] then
-            seen[art.source] = true
-            table.insert(feed_names, art.source)
+        local prov = providerOf(art.source)
+        if prov and not seen[prov] then
+            seen[prov] = true
+            table.insert(provider_names, prov)
         end
     end
-    table.sort(feed_names)
+    table.sort(provider_names)
 
     local check = "\u{2611}"  -- ☑ checked
     local uncheck = "\u{2610}" -- ☐ unchecked
@@ -1760,11 +1757,11 @@ function NewsstandUI:_openFilterDialog()
         end
     }})
 
-    -- Individual feeds with checkboxes (two per row).  Toggling a feed when
-    -- currently in "All Feeds" mode starts a new selection with just that feed.
-    -- Further toggles add/remove from the selection.
+    -- Individual providers with checkboxes (two per row).  Toggling a provider
+    -- when currently in "All Feeds" mode starts a new selection with just that
+    -- provider.  Further toggles add/remove from the selection.
     local row = {}
-    for _, name in ipairs(feed_names) do
+    for _, name in ipairs(provider_names) do
         local selected = self.filter_feeds and self.filter_feeds[name]
         table.insert(row, {
             text = (selected and check or uncheck) .. "  " .. name,
@@ -1949,6 +1946,20 @@ function NewsstandUI:_populateItems(thumbnails_only)
                     articles      = articles,
                     article_index = i,
                     on_close      = function()
+                        -- Restore parent article position if coming from a linked article
+                        if _PARENT_ARTICLE_LINK and _PARENT_ARTICLE_PAGE then
+                            for i, art in ipairs(self.articles) do
+                                if art.link == _PARENT_ARTICLE_LINK then
+                                    -- Parent article found; save state and repopulate
+                                    -- showing the parent article at the saved page
+                                    Cache.saveArticles(self.articles)
+                                    self:_populateItems()
+                                    _PARENT_ARTICLE_LINK = nil
+                                    _PARENT_ARTICLE_PAGE = nil
+                                    return
+                                end
+                            end
+                        end
                         -- Merge any articles that exist only in the filtered
                         -- list (e.g. linked articles added via _openLink) into
                         -- the master list so they persist to disk. Without this,
@@ -2111,6 +2122,7 @@ function NewsstandUI:nextPage()
     if self.show_page < self.pages then
         self.show_page = self.show_page + 1
         self:_populateItems()
+        Config.saveLastFeedPage(self.show_page)
     end
 end
 
@@ -2118,6 +2130,7 @@ function NewsstandUI:prevPage()
     if self.show_page > 1 then
         self.show_page = self.show_page - 1
         self:_populateItems()
+        Config.saveLastFeedPage(self.show_page)
     end
 end
 
@@ -2301,6 +2314,8 @@ function NewsstandUI:onClose()
     self._closed = true
     self:_stopThumbnails()
     if self._thumb_unsaved then Cache.saveArticles(self.articles) end
+    -- Remember the feed view page so the user returns to it on next open.
+    Config.saveLastFeedPage(self.show_page)
     UIManager:close(self)
     -- Full e-ink flash so the screen underneath redraws without ghosting.
     UIManager:setDirty(nil, "full")

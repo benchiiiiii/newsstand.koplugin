@@ -6,7 +6,9 @@
 -- can be edited on a computer or imported from another RSS reader.
 -- All other settings (article limits, reader prefs) live in settings.lua.
 --
--- All data lives inside the plugin folder: <plugin>/newsstand-settings/
+-- All data lives in KOReader's device-local data directory:
+--   DataStorage:getDataDir() .. "/newsstand-settings"
+-- (each device keeps its own feeds/settings; nothing is synced with plugin updates)
 --
 -- Public API:
 --   Config.getFeeds()                    → { { name, url }, … }
@@ -24,7 +26,8 @@ local LuaSettings = require("luasettings")
 local OPML        = require("modules/data/opml")
 local Plugindir   = require("modules/data/plugindir")
 
--- All data lives inside the plugin folder: <plugin>/newsstand-settings/
+-- All data lives in KOReader's device-local data directory:
+--   DataStorage:getDataDir() .. "/newsstand-settings"
 local BASE_DIR      = Plugindir.BASE_DIR
 lfs.mkdir(BASE_DIR)  -- no-op if already exists
 local SETTINGS_FILE = BASE_DIR .. "/settings.lua"
@@ -164,6 +167,35 @@ end
 
 function Config.clearLastRead()
     settings():saveSetting("last_read", nil):flush()
+end
+
+-- Remembered feed view page: the page number the user was on when they last
+-- exited the feed view.  Stored under its own setting key so it persists
+-- across plugin sessions.
+function Config.getLastFeedPage()
+    local saved = settings():readSetting("feed_view_page")
+    if not saved then return 1 end
+    return tonumber(saved) or 1
+end
+
+function Config.saveLastFeedPage(page)
+    settings():saveSetting("feed_view_page", tonumber(page) or 1):flush()
+end
+
+function Config.clearLastFeedPage()
+    settings():saveSetting("feed_view_page", nil):flush()
+end
+
+-- Last GitHub commit SHA seen during an update check.  Used to detect new
+-- commits on the configured update branch instead of comparing version numbers.
+function Config.getLastUpdateCommit()
+    local saved = settings():readSetting("last_update_commit")
+    if not saved then return nil end
+    return tostring(saved)
+end
+
+function Config.saveLastUpdateCommit(sha)
+    settings():saveSetting("last_update_commit", tostring(sha)):flush()
 end
 
 local DEFAULT_READER_SETTINGS = {

@@ -43,6 +43,7 @@ local DEFAULT_ARTICLE_SETTINGS = {
     thumbnails_enabled     = true,  -- download and display feed-list thumbnails
     article_images_enabled = true,  -- download and display images inside articles
     card_font_size         = 14,    -- base font size for article cards in feed list
+    blurb_enabled          = true,  -- show the article blurb (snippet) on feed-list cards
     fulltext_enabled       = true,  -- fetch full article text for truncated feeds
     fulltext_url           = "https://ftr.fivefilters.net/makefulltextfeed.php",
     custom_dns             = false, -- use custom DNS resolver to bypass system DNS bugs
@@ -104,6 +105,10 @@ function Config.getArticleSettings()
     if saved and saved.article_images_enabled ~= nil then
         art_img = saved.article_images_enabled
     end
+    local blurb = DEFAULT_ARTICLE_SETTINGS.blurb_enabled
+    if saved and saved.blurb_enabled ~= nil then
+        blurb = saved.blurb_enabled
+    end
     local ft = DEFAULT_ARTICLE_SETTINGS.fulltext_enabled
     if saved and saved.fulltext_enabled ~= nil then
         ft = saved.fulltext_enabled
@@ -124,6 +129,7 @@ function Config.getArticleSettings()
         thumbnails_enabled     = thumb,
         article_images_enabled = art_img,
         card_font_size         = num("card_font_size"),
+        blurb_enabled          = blurb,
         fulltext_enabled       = ft,
         fulltext_url           = (saved and saved.fulltext_url)       or DEFAULT_ARTICLE_SETTINGS.fulltext_url,
         custom_dns             = cdns,
@@ -167,6 +173,24 @@ end
 
 function Config.clearLastRead()
     settings():saveSetting("last_read", nil):flush()
+end
+
+-- Remembered feed-view page: the page the user was on when they last left the
+-- feed view.  Cleared on every refetch so a refresh always starts at page 1.
+-- Stored under its own key (separate from "article_settings") so
+-- saveArticleSettings() rebuilding its table from defaults can never clobber it.
+function Config.getLastFeedPage()
+    local saved = settings():readSetting("feed_view_page")
+    if not saved then return nil end
+    return tonumber(saved)
+end
+
+function Config.saveLastFeedPage(page)
+    settings():saveSetting("feed_view_page", tonumber(page) or 1):flush()
+end
+
+function Config.clearLastFeedPage()
+    settings():saveSetting("feed_view_page", nil):flush()
 end
 
 local DEFAULT_READER_SETTINGS = {

@@ -110,6 +110,14 @@ function SettingsUI:init()
     local row5 = makeRow(_("Card font size"), self.card_font_val,
                          function() self:_openCardFontSpin() end)
 
+    -- ── Blurb toggle ────────────────────────────────────────────────────────
+    self.blurb_val = TextWidget:new{
+        text = self.s.blurb_enabled and _("On") or _("Off"),
+        face = VALUE_FACE,
+    }
+    local row6 = makeRow(_("Show article blurb"), self.blurb_val,
+                         function() self:_toggleBlurb() end)
+
     -- ── Full-text extraction ────────────────────────────────────────────────
     self.ft_val = TextWidget:new{
         text = self.s.fulltext_enabled and _("On") or _("Off"),
@@ -149,6 +157,7 @@ function SettingsUI:init()
         CenterContainer:new{ dimen = Geom:new{ w = popup_w, h = ROW_H }, row3 },
         CenterContainer:new{ dimen = Geom:new{ w = popup_w, h = ROW_H }, row4 },
         CenterContainer:new{ dimen = Geom:new{ w = popup_w, h = ROW_H }, row5 },
+        CenterContainer:new{ dimen = Geom:new{ w = popup_w, h = ROW_H }, row6 },
         CenterContainer:new{ dimen = Geom:new{ w = popup_w, h = ROW_H }, row7 },
         CenterContainer:new{ dimen = Geom:new{ w = popup_w, h = ROW_H }, row8 },
         CenterContainer:new{ dimen = Geom:new{ w = popup_w, h = ROW_H }, row9 },
@@ -156,7 +165,7 @@ function SettingsUI:init()
     }
 
     -- ── Popup frame ───────────────────────────────────────────────────────────
-    local rows_content_h = ROW_H * 9
+    local rows_content_h = ROW_H * 10
     local popup_h        = title_bar_h + rows_content_h + 2 * Size.border.window
 
     local popup = FrameContainer:new{
@@ -269,6 +278,14 @@ function SettingsUI:_toggleFulltext()
     self.s.fulltext_enabled = not self.s.fulltext_enabled
     Config.saveArticleSettings(self.s)
     self.ft_val:setText(self.s.fulltext_enabled and _("On") or _("Off"))
+    self.rows_group:resetLayout()
+    UIManager:setDirty(self, function() return "ui", self.dimen end)
+end
+
+function SettingsUI:_toggleBlurb()
+    self.s.blurb_enabled = not self.s.blurb_enabled
+    Config.saveArticleSettings(self.s)
+    self.blurb_val:setText(self.s.blurb_enabled and _("On") or _("Off"))
     self.rows_group:resetLayout()
     UIManager:setDirty(self, function() return "ui", self.dimen end)
 end

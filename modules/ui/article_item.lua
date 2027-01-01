@@ -37,6 +37,27 @@ local _cover_scale_cache = {}
 local Dates = require("modules/data/dates")
 local formatDate = function(raw) return Dates.formatDate(raw, false) end
 
+-- Estimate reading time (~200 wpm) from plain text.  "~N min read" or nil.
+local function readingTimeText(text)
+    if not text or text == "" then return nil end
+    local words = 0
+    for _ in text:gmatch("%S+") do words = words + 1 end
+    if words == 0 then return nil end
+    return "~" .. math.max(1, math.ceil(words / 200)) .. " min read"
+end
+
+-- Estimate pages for a paginated (saved) article: ~280 words per page.
+-- "~N pages" or nil.
+local WORDS_PER_PAGE = 280
+local function pageCountText(text)
+    if not text or text == "" then return nil end
+    local words = 0
+    for _ in text:gmatch("%S+") do words = words + 1 end
+    if words == 0 then return nil end
+    local pages = math.max(1, math.ceil(words / WORDS_PER_PAGE))
+    return pages == 1 and "~1 page" or ("~" .. pages .. " pages")
+end
+
 -- ── Shared layout constants (exported so ui.lua can use them) ─────────────────
 local PAD     = Screen:scaleBySize(10)   -- general-purpose padding unit
 -- Heights sized to hold the desired line count (font size × ~1.4 leading)
@@ -155,6 +176,19 @@ function ArticleItem:init()
     local fmt_date = formatDate(self.article.date)
     if fmt_date then table.insert(meta_parts, fmt_date) end
 
+    -- "~N pages" for saved articles (their EPUB is paginated); otherwise a
+    -- "~N min read" estimate from the fullest text available.
+    local read_estimate = nil
+    if self.article.saved then
+        local pages = pageCountText(self.article.full_text or self.article.content or self.article.snippet)
+        if pages then read_estimate = pages end
+    end
+    if not read_estimate then
+        local rt = readingTimeText(self.article.full_text or self.article.content or self.article.snippet)
+        if rt then read_estimate = rt end
+    end
+    if read_estimate then table.insert(meta_parts, read_estimate) end
+
     local meta_widget = nil
     local meta_h      = 0
     if #meta_parts > 0 then
@@ -185,13 +219,16 @@ function ArticleItem:init()
     local gap_h = meta_widget and math.floor(PAD / 4) or math.floor(PAD / 2)
     local adj_snippet_h  = TEXT_COL_H - actual_title_h - gap_h - meta_h
 
-    local snippet_widget = TextBoxWidget:new{
-        text      = self.article.snippet,
-        face      = snippet_face,
-        width     = text_w,
-        height    = math.max(0, adj_snippet_h),
-        alignment = "left",
-    }
+    local snippet_widget = nil
+    if art_settings.blurb_enabled then
+        snippet_widget = TextBoxWidget:new{
+            text      = self.article.snippet,
+            face      = snippet_face,
+            width     = text_w,
+            height    = math.max(0, adj_snippet_h),
+            alignment = "left",
+        }
+    end
 
     local text_column = VerticalGroup:new{ align = "left" }
     table.insert(text_column, title_widget)
@@ -202,7 +239,9 @@ function ArticleItem:init()
     else
         table.insert(text_column, VerticalSpan:new{ width = math.floor(PAD / 2) })
     end
-    table.insert(text_column, snippet_widget)
+    if snippet_widget then
+        table.insert(text_column, snippet_widget)
+    end
 
     -- ── Full row: thumbnail (if any) anchored top-left, text column beside it ─
     local row_content = HorizontalGroup:new{ align = "top" }

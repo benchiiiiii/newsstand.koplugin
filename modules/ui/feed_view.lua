@@ -300,6 +300,16 @@ self.fetch_status = TextWidget:new{
     -- user will see a prompt to tap the refresh button.
     self:_loadFromCache()
 
+    -- Resume at the page the user was on when they last left the feed view.
+    -- Cleared on every refetch, so a refresh always restarts at page 1.
+    local saved_page = Config.getLastFeedPage()
+    if saved_page and saved_page >= 1 and #self.articles > 0 then
+        local total = #(self.filtered or self.articles)
+        local pages = math.max(1, math.ceil(total / self.items_per_page))
+        self.show_page = math.max(1, math.min(saved_page, pages))
+        self:_populateItems()
+    end
+
     -- If the user exited while reading an article last time, return them to
     -- that same article and page ("remember my place").
     self:_restoreLastRead()
@@ -387,6 +397,10 @@ function NewsstandUI:_fetch()
     -- Prevent concurrent fetches
     if self._fetching then return end
     self._fetching = true
+
+    -- A refetch forgets the remembered feed-view page: a refresh restarts at page 1.
+    self.show_page = 1
+    Config.clearLastFeedPage()
 
     -- Show fetching status in the footer (non-blocking)
     self:_setFetchStatus(_("Fetching…"))
@@ -732,6 +746,10 @@ function NewsstandUI:_reloadSingleFeed(feed_name)
         })
         return
     end
+
+    -- A reload is also a refetch: restart at page 1.
+    self.show_page = 1
+    Config.clearLastFeedPage()
 
     self:_setFetchStatus(T(_("Reloading %1…"), feed_name))
 
@@ -1978,21 +1996,25 @@ function NewsstandUI:_openPageJumpDialog()
             { text = "-5", callback = function()
                 UIManager:close(dialog)
                 self.show_page = math.max(1, self.show_page - 5)
+                Config.saveLastFeedPage(self.show_page)
                 self:_populateItems()
             end },
             { text = "-1", callback = function()
                 UIManager:close(dialog)
                 self.show_page = math.max(1, self.show_page - 1)
+                Config.saveLastFeedPage(self.show_page)
                 self:_populateItems()
             end },
             { text = "+1", callback = function()
                 UIManager:close(dialog)
                 self.show_page = math.min(pages, self.show_page + 1)
+                Config.saveLastFeedPage(self.show_page)
                 self:_populateItems()
             end },
             { text = "+5", callback = function()
                 UIManager:close(dialog)
                 self.show_page = math.min(pages, self.show_page + 5)
+                Config.saveLastFeedPage(self.show_page)
                 self:_populateItems()
             end },
         },
@@ -2034,6 +2056,7 @@ function NewsstandUI:_enterCustomPage()
                         if val then
                             local pages = self.pages or 1
                             self.show_page = math.max(1, math.min(pages, val))
+                            Config.saveLastFeedPage(self.show_page)
                             self:_populateItems()
                         end
                         UIManager:close(dialog)
@@ -2049,6 +2072,7 @@ end
 function NewsstandUI:nextPage()
     if self.show_page < self.pages then
         self.show_page = self.show_page + 1
+        Config.saveLastFeedPage(self.show_page)
         self:_populateItems()
     end
 end
@@ -2056,6 +2080,7 @@ end
 function NewsstandUI:prevPage()
     if self.show_page > 1 then
         self.show_page = self.show_page - 1
+        Config.saveLastFeedPage(self.show_page)
         self:_populateItems()
     end
 end
@@ -2238,6 +2263,8 @@ end
 function NewsstandUI:onClose()
     self.native_status_bar:stop()
     self._closed = true
+    -- Remember where the user left off (cleared on the next refetch).
+    Config.saveLastFeedPage(self.show_page)
     self:_stopThumbnails()
     if self._thumb_unsaved then Cache.saveArticles(self.articles) end
     UIManager:close(self)

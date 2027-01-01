@@ -1069,6 +1069,11 @@ function ArticleReader:_showTextMenu(text)
                     -- Copy the selected text to the clipboard so it can be pasted
                     -- into the webbrowser plugin's search dialog.
                     Device.input.setClipboardText(text)
+                    -- Open the webbrowser plugin's search dialog first so it is
+                    -- ready for pasting, then show a centered notification telling
+                    -- the user the text is copied.  The notification disappears on
+                    -- tap (or after a short timeout) so the webbrowser dialog is
+                    -- fully accessible for pasting and searching.
                     local ok, err = pcall(function()
                         UIManager:broadcastEvent(Event:new("ShowWebBrowser"))
                     end)

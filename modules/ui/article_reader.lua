@@ -797,11 +797,27 @@ function ArticleReader:_retreatPage()
     self:_turnPage(-1)
 end
 
--- Close this reader and return straight to the feed view.
+-- Close this reader and return to the parent article (not the feed view).
+-- If we came from a linked article, navigate to the parent article in the list;
+-- otherwise return to the feed view.
 function ArticleReader:_goBack()
     if self.parent_article then
-      -- Parent article info is stored; the feed view will restore it when the reader closes.
-      -- Store the parent article link so the feed view can recognize it.
+      -- We came from a linked article; find the parent's index and navigate to it.
+      local parent_idx = nil
+      if self.articles then
+          for i, art in ipairs(self.articles) do
+              if art == self.parent_article or art.link == self.parent_article.link then
+                  parent_idx = i
+                  break
+              end
+          end
+      end
+      if parent_idx then
+          -- Navigate to the parent article directly
+          self:_navigateTo(parent_idx)
+          return
+      end
+      -- Fall back: store globals and close (feed view will restore)
       _PARENT_ARTICLE_LINK = self.parent_article.link
       _PARENT_ARTICLE_PAGE = self.parent_page
     end

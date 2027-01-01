@@ -151,6 +151,7 @@ local ArticleReader = InputContainer:extend{
     start_page    = 1,     -- page to open on (restored "remember my place" position)
     parent_article = nil,  -- article we came from (linked article): back returns to it
     parent_page   = 1,     -- page we were on when the linked article was opened
+    _from_link    = false, -- set true when opened via _openLink(); back nav only for this case
     html_widget   = nil,   -- the HtmlBoxWidget that lays out pages
     page_label    = nil,   -- "Page X of Y" status text
     label_span    = nil,   -- spacer pushing the page label to the right edge
@@ -797,40 +798,31 @@ function ArticleReader:_retreatPage()
     self:_turnPage(-1)
 end
 
--- Close this reader and return to the parent article (not the feed view).
--- If we came from a linked article, navigate to the parent article in the list;
--- otherwise return to the feed view. Prevents loop by checking if the parent
--- article is the currently displayed article (in which case just close).
+-- Close this reader and return to the feed view (or parent article if coming
+-- from a linked article opener).  The _from_link flag is set by _openLink();
+-- only when it is true do we navigate directly to the parent article.
 function ArticleReader:_goBack()
-    if self.parent_article then
-      -- We came from a linked article; find the parent's index and navigate to it.
+    if self._from_link and self.parent_article then
+      -- We came from a linked article opener; navigate directly to the parent.
       local parent_idx = nil
       if self.articles then
           for i, art in ipairs(self.articles) do
               if art == self.parent_article or art.link == self.parent_article.link then
-                  -- Prevent loop: if the parent article IS the current article,
-                  -- don't navigate to it again; just close to return to feed view.
-                  if art == self.article then
-                      -- Parent is current article; close and return to feed view
-                      _PARENT_ARTICLE_LINK = nil
-                      _PARENT_ARTICLE_PAGE = nil
-                      self:onClose()
-                      return
-                  end
                   parent_idx = i
                   break
               end
           end
       end
       if parent_idx then
-          -- Navigate to the parent article directly
           self:_navigateTo(parent_idx)
+          -- Reset flag so subsequent back presses go to feed view, not loop.
+          self._from_link = false
           return
       end
-      -- Fall back: store globals and close (feed view will restore)
-      _PARENT_ARTICLE_LINK = self.parent_article.link
-      _PARENT_ARTICLE_PAGE = self.parent_page
     end
+    -- Normal close: return to feed view.  Clear parent tracking globals.
+    _PARENT_ARTICLE_LINK = nil
+    _PARENT_ARTICLE_PAGE = nil
     self:onClose()
 end
 
@@ -1034,6 +1026,10 @@ end
 function ArticleReader:_openLink(url)
     local html = self.layout_group[self.html_idx]
     local page = html and html.page_number or 1
+
+    -- Mark that we came from a link opener, so _goBack() can navigate
+    -- directly to the parent article instead of closing to feed view.
+    self._from_link = true
 
     -- Build a minimal article record for the link target.
     -- Inherit source/author/date from the parent article so the info line

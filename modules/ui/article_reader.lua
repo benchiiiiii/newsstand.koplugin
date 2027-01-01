@@ -1063,6 +1063,7 @@ function ArticleReader:_openLink(url)
         -- link_article was just appended above, so its index is #self.articles
         article_index = #self.articles,
         on_close      = self.on_close,
+        on_exit       = self.on_exit,  -- fully exit the plugin when "Exit Plugin" is chosen
         parent_article = self.article,
         parent_page   = page,
         _from_link    = true,

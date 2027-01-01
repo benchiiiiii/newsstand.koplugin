@@ -72,7 +72,6 @@ local Screen = Device.screen
 -- the plugin root, which require() may not resolve, so we read it directly.
 local LOCAL_VERSION = "unknown"
 local LOCAL_RELEASE = "unknown"
-local LOCAL_COMMIT  = "unknown"
 do
     local info = debug.getinfo(1, "S")
     if info and info.source then
@@ -88,8 +87,6 @@ do
             if v then LOCAL_VERSION = v end
             local r = content:match('release%s*=%s*"([^"]+)"')
             if r then LOCAL_RELEASE = r end
-            local c = content:match('commit%s*=%s*"([^"]+)"')
-            if c then LOCAL_COMMIT = c end
         end
     end
 end
@@ -1331,7 +1328,7 @@ end
 
 -- Check GitHub for the latest version on the configured update branch and
 -- offer to auto-update if a newer version exists.  Fetches remote _meta.lua
--- to read both the version string and the commit SHA.
+-- to read the version string.
 function NewsstandUI:_checkForUpdate()
     local NetworkMgr = require("ui/network/manager")
     if not NetworkMgr:isConnected() then
@@ -1368,16 +1365,14 @@ function NewsstandUI:_checkForUpdate()
         socketutil:reset_timeout()
 
         local remote_version = ""
-        local remote_commit = ""
         if ok and code == 200 then
             local body = table.concat(sink)
             remote_version = body:match('version%s*=%s*"([^"]+)"') or ""
-            remote_commit  = body:match('commit%s*=%s*"([^"]+)"')  or ""
         end
 
         local f = io.open(tmpfile, "w")
         if f then
-            f:write(remote_version .. "|" .. remote_commit)
+            f:write(remote_version)
             f:close()
         end
     end)
@@ -1403,11 +1398,9 @@ function NewsstandUI:_checkForUpdate()
             os.remove(tmpfile)
             self._update_check_tmpfile = nil
 
-            local remote_version, remote_commit = data:match("([^|]*)|(.*)")
+            local remote_version = data:match("([^|]*)")
 
-            local version_changed = remote_version and remote_version ~= "" and remote_version ~= LOCAL_VERSION
-            local commit_changed  = remote_commit  and remote_commit  ~= "" and remote_commit  ~= LOCAL_COMMIT
-            if version_changed or commit_changed then
+            if remote_version and remote_version ~= "" and remote_version ~= LOCAL_VERSION then
                 local ConfirmBox = require("ui/widget/confirmbox")
                 local dialog
                 local function proceed()
@@ -1417,10 +1410,8 @@ function NewsstandUI:_checkForUpdate()
                 local function dismiss()
                     UIManager:close(dialog)
                 end
-                local short_local  = LOCAL_COMMIT  and LOCAL_COMMIT:sub(1, 8)  or "unknown"
-                local short_remote = remote_commit and remote_commit:sub(1, 8) or "unknown"
                 dialog = ConfirmBox:new{
-                    text = T(_("UPDATE AVAILABLE\nCurrent version: %1 (%2)\nUpdated version: %3 (%4)"), LOCAL_VERSION, short_local, remote_version, short_remote),
+                    text = T(_("UPDATE AVAILABLE\nCurrent version: %1\nUpdated version: %2"), LOCAL_VERSION, remote_version),
                     ok_text = _("Proceed"),
                     ok_callback = proceed,
                     cancel_text = _("Dismiss"),
@@ -1440,7 +1431,7 @@ function NewsstandUI:_checkForUpdate()
 end
 
 -- Download the latest plugin files from GitHub and install them locally.
-function NewsstandUI:_performUpdate(commit_sha)
+function NewsstandUI:_performUpdate()
     -- Determine plugin root directory from this file's location.
     local info = debug.getinfo(1, "S")
     local plugin_dir = ""
@@ -1522,8 +1513,8 @@ function NewsstandUI:_performUpdate(commit_sha)
             self._update_check_tmpfile = nil
 
             if ok then
-                -- Remember the new commit so we don't re-prompt next open.
-                if commit_sha then Config.saveLastUpdateCommit(commit_sha) end
+                -- Remember the new version so we don't re-prompt next open.
+                Config.saveLastUpdateCommit(LOCAL_VERSION)
                 -- Close the plugin UI so the new files take effect on next open.
                 UIManager:close(self)
                 -- Flush filesystem buffers so the newly written plugin files

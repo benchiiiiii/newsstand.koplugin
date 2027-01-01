@@ -1,7 +1,6 @@
 ﻿return {
     name = "Newsstand",
-    version = "270101-152414",
+    version = "270101-152949",
     release = "1.2",
-    commit = "4987820",
 }
 

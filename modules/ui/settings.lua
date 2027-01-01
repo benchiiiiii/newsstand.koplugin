@@ -96,12 +96,12 @@ function SettingsUI:init()
     local row3 = makeRow(_("Thumbnail images"), self.thumb_val,
                          function() self:_toggleThumbnails() end)
 
-    self.blurb_val = TextWidget:new{
-	    text = self.s.blurb_enabled and _("On") or _("Off"),
-	    face = VALUE_FACE,
-	}
-    local row4 = makeRow(_("Show article blurb"), self.blurb_val,
-	                     function() self:_toggleBlurb() end)
+    self.art_img_val = TextWidget:new{
+        text = self.s.article_images_enabled and _("On") or _("Off"),
+        face = VALUE_FACE,
+    }
+    local row4 = makeRow(_("Article images"), self.art_img_val,
+                         function() self:_toggleArticleImages() end)
 
     self.card_font_val = TextWidget:new{
         text = tostring(self.s.card_font_size),
@@ -109,14 +109,6 @@ function SettingsUI:init()
     }
     local row5 = makeRow(_("Card font size"), self.card_font_val,
                          function() self:_openCardFontSpin() end)
-
-    -- ── Blurb toggle ────────────────────────────────────────────────────────
-    self.blurb_val = TextWidget:new{
-        text = self.s.blurb_enabled and _("On") or _("Off"),
-        face = VALUE_FACE,
-    }
-    local row6 = makeRow(_("Show article blurb"), self.blurb_val,
-                         function() self:_toggleBlurb() end)
 
     -- ── Full-text extraction ────────────────────────────────────────────────
     self.ft_val = TextWidget:new{
@@ -265,18 +257,18 @@ function SettingsUI:_toggleThumbnails()
     UIManager:setDirty(self, function() return "ui", self.dimen end)
 end
 
-function SettingsUI:_toggleFulltext()
-    self.s.fulltext_enabled = not self.s.fulltext_enabled
+function SettingsUI:_toggleArticleImages()
+    self.s.article_images_enabled = not self.s.article_images_enabled
     Config.saveArticleSettings(self.s)
-    self.ft_val:setText(self.s.fulltext_enabled and _("On") or _("Off"))
+    self.art_img_val:setText(self.s.article_images_enabled and _("On") or _("Off"))
     self.rows_group:resetLayout()
     UIManager:setDirty(self, function() return "ui", self.dimen end)
 end
 
-function SettingsUI:_toggleBlurb()
-    self.s.blurb_enabled = not self.s.blurb_enabled
+function SettingsUI:_toggleFulltext()
+    self.s.fulltext_enabled = not self.s.fulltext_enabled
     Config.saveArticleSettings(self.s)
-    self.blurb_val:setText(self.s.blurb_enabled and _("On") or _("Off"))
+    self.ft_val:setText(self.s.fulltext_enabled and _("On") or _("Off"))
     self.rows_group:resetLayout()
     UIManager:setDirty(self, function() return "ui", self.dimen end)
 end

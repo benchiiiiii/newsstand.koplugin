@@ -2194,10 +2194,28 @@ function NewsstandUI:onTapTopBar(widget, ges_ev)
         return false  -- let the close button handle it
     end
 
-    -- Open Newsstand's bookshelf-style start menu.  KOReader's main menu has
-    -- no stable plugin-accessible API on this build, so Newsstand's own
-    -- full-screen menu is the practical equivalent.
-    self:_openBookshelfMenu()
+    -- Open bookshelf.koplugin's start menu (look, function, options exactly
+    -- as in bookshelf).  Try the dispatcher events bookshelf registers:
+    -- "BookshelfOpenStartMenu" then "ToggleBookshelf".
+    local opened = false
+
+    local ok = pcall(function()
+        UIManager:broadcastEvent(Event:new("BookshelfOpenStartMenu"))
+    end)
+    if ok then opened = true end
+
+    if not opened then
+        ok = pcall(function()
+            UIManager:broadcastEvent(Event:new("ToggleBookshelf"))
+        end)
+        if ok then opened = true end
+    end
+
+    -- Fall back to Newsstand's own bookshelf-style menu if bookshelf isn't
+    -- installed or the events don't reach it.
+    if not opened then
+        self:_openBookshelfMenu()
+    end
     return true
 end
 

@@ -1027,10 +1027,6 @@ function ArticleReader:_openLink(url)
     local html = self.layout_group[self.html_idx]
     local page = html and html.page_number or 1
 
-    -- Mark that we came from a link opener, so _goBack() can navigate
-    -- directly to the parent article instead of closing to feed view.
-    self._from_link = true
-
     -- Build a minimal article record for the link target.
     -- Inherit source/author/date from the parent article so the info line
     -- shows News Provider and Author(s) on one line, then date and ~ time to
@@ -1057,6 +1053,7 @@ function ArticleReader:_openLink(url)
         on_close      = self.on_close,
         parent_article = self.article,
         parent_page   = page,
+        _from_link    = true,
     }, function()
         self._navigating = true  -- suppress on_close callback
         UIManager:close(self)

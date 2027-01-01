@@ -148,6 +148,7 @@ local ArticleReader = InputContainer:extend{
     article_index = 0,     -- position of `article` within `articles`
     on_close      = nil,   -- callback when user exits the reader (not on navigate)
     on_exit       = nil,   -- callback when user exits the plugin (fully closes feed view too)
+    start_page    = 1,     -- page to open on (restored "remember my place" position)
     parent_article = nil,  -- article we came from (linked article): back returns to it
     parent_page   = 1,     -- page we were on when the linked article was opened
     html_widget   = nil,   -- the HtmlBoxWidget that lays out pages
@@ -681,7 +682,22 @@ function ArticleReader:init()
             self:_onLinkTapped(link)
         end,
     })
-    self:_applyContent()  -- set HTML/CSS, paginate
+    self:_applyContent()  -- set HTML/CSS, paginate (starts on page 1)
+
+    -- "Remember my place": when reopening an article the user left mid-read,
+    -- jump back to the page they were on.  Clamp to the valid page range.
+    if self.start_page and self.start_page > 1 then
+        local html = self.layout_group[self.html_idx]
+        if html and html.page_count and html.page_count > 0 then
+            local page = math.max(1, math.min(self.start_page, html.page_count))
+            if page ~= html.page_number then
+                html:setPageNumber(page)
+                html:freeBb()
+                html:_render()
+            end
+        end
+    end
+    self:_updatePageLabel()
 
     table.insert(self.layout_group, LineWidget:new{ dimen = Geom:new{ w = screen_w, h = Size.line.thin } })
     table.insert(self.layout_group, self.status_bar)
@@ -896,8 +912,9 @@ function ArticleReader:onTapTitle()
     end, function(prefs)
         self:_applyPrefs(prefs)
     end, function()
-        -- Exit Plugin from article view: close the reader, then fully exit
-        -- by closing the feed view too.
+        -- Exit Plugin from article view: remember the reading position, then
+        -- close the reader and fully exit by closing the feed view too.
+        self._exitingPlugin = true
         self:onClose()
         if self.on_exit then self.on_exit() end
     end, false, function()
@@ -1047,6 +1064,30 @@ function ArticleReader:_showTextMenu(text)
                     UIManager:close(dialog)
                     self:_lookupWikipedia(text)
                 end },
+                { text = Icons.SEARCH .. "  " .. _("Search in Web Browser"), callback = function()
+                    UIManager:close(dialog)
+                    -- Copy the selected text to the clipboard so it can be pasted
+                    -- into the webbrowser plugin's search dialog.
+                    Device.input.setClipboardText(text)
+                    -- Open the webbrowser plugin's search dialog first so it is
+                    -- ready for pasting, then show a centered notification telling
+                    -- the user the text is copied.  The notification disappears on
+                    -- tap (or after a short timeout) so the webbrowser dialog is
+                    -- fully accessible for pasting and searching.
+                    local ok, err = pcall(function()
+                        UIManager:broadcastEvent(Event:new("ShowWebBrowser"))
+                    end)
+                    if not ok then
+                        UIManager:show(Notification:new{
+                            text = _("Web browser plugin not available"),
+                        })
+                    else
+                        UIManager:show(Notification:new{
+                            text = _("Selected text copied. Paste to search in Web Browser."),
+                            timeout = 3,
+                        })
+                    end
+                end },
             },
         },
     }
@@ -1100,7 +1141,24 @@ function ArticleReader:onClose()
     UIManager:close(self)
     -- Full e-ink flash so the feed list underneath redraws without ghosting.
     UIManager:setDirty(nil, "full")
-    if not self._navigating and self.on_close then
+    if not self._navigating then
+        -- "Remember my place": only remember the position when the user exits
+        -- the plugin while in an article (_exitingPlugin is set by the Exit
+        -- Plugin action).  When the reader is closed to return to the feed
+        -- view, clear any remembered position so exiting from the feed view
+        -- does not recall an article on the next open.
+        if self._exitingPlugin then
+            local html = self.layout_group[self.html_idx]
+            local page = html and html.page_number or 1
+            if self.article and self.article.link and self.article.link ~= "" then
+                Config.saveLastRead(self.article.link, self.article.title or "", page)
+            end
+        else
+            Config.clearLastRead()
+        end
+        self._exitingPlugin = false
+    end
+    if self.on_close then
         self.on_close()
     end
 end

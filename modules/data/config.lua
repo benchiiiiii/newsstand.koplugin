@@ -15,6 +15,8 @@
 --   Config.saveArticleSettings(s)        saves and flushes to disk
 --   Config.getReaderSettings()           → { font_face, font_size, line_spacing }
 --   Config.saveReaderSettings(s)         saves and flushes to disk
+--   Config.getLastRead()                 → { link, title, page } or nil
+--   Config.saveLastRead(link, title, page)
 
 local DataStorage = require("datastorage")
 local lfs         = require("libs/libkoreader-lfs")
@@ -136,6 +138,32 @@ end
 
 function Config.saveLastAutoFetch(date_str)
     settings():saveSetting("last_auto_fetch", date_str):flush()
+end
+
+-- Remembered reading position: the article link + page the user was on when
+-- they last exited the plugin while reading an article.  Stored under its own
+-- setting key (separate from "article_settings") so saveArticleSettings()
+-- rebuilding its table from defaults can never clobber it.
+function Config.getLastRead()
+    local saved = settings():readSetting("last_read")
+    if not saved or not saved.link or saved.link == "" then return nil end
+    return {
+        link  = saved.link,
+        title = saved.title or "",
+        page  = tonumber(saved.page) or 1,
+    }
+end
+
+function Config.saveLastRead(link, title, page)
+    settings():saveSetting("last_read", {
+        link  = link,
+        title = title or "",
+        page  = tonumber(page) or 1,
+    }):flush()
+end
+
+function Config.clearLastRead()
+    settings():saveSetting("last_read", nil):flush()
 end
 
 local DEFAULT_READER_SETTINGS = {

@@ -5,6 +5,7 @@
 
 local Button          = require("ui/widget/button")
 local ButtonDialog    = require("ui/widget/buttondialog")
+local Menu            = require("ui/widget/menu")
 local CenterContainer = require("ui/widget/container/centercontainer")
 local InfoMessage     = require("ui/widget/infomessage")
 local Config          = require("modules/data/config")
@@ -147,7 +148,20 @@ function NewsstandUI:init()
         button_pad    = Screen:scaleBySize(10),
     }
     local native_status_bar_h = self.native_status_bar:getHeight()
+    self.native_status_bar_h  = native_status_bar_h
+    self.screen_w             = screen_w
+    self.screen_h             = screen_h
     local title_h = 0  -- no separate title bar; title lives in the status bar
+
+    -- ── Top bar tap: show KOReader's main menu on blank areas of the top bar ─
+    -- (like tapping the top of the screen in a book reader).  Existing
+    -- clickable areas (hamburger, close, time, battery) are excluded below.
+    self.ges_events.TapTopBar = {
+        GestureRange:new{
+            ges   = "tap",
+            range = Geom:new{ x = 0, y = 0, w = screen_w, h = native_status_bar_h },
+        },
+    }
 
     -- ── Pagination footer ────────────────────────────────────────────────────
     self.search_button = Button:new{
@@ -287,6 +301,10 @@ self.fetch_status = TextWidget:new{
     -- user will see a prompt to tap the refresh button.
     self:_loadFromCache()
 
+    -- If the user exited while reading an article last time, return them to
+    -- that same article and page ("remember my place").
+    self:_restoreLastRead()
+
     -- Auto-fetch on the first open after 7am each day (background, non-blocking).
     -- The date is only recorded once the fetch actually succeeds
     -- (see _applyFetchResult), so a failed fetch is retried next open.
@@ -319,6 +337,41 @@ function NewsstandUI:_loadFromCache()
         self.articles = articles
         self:_applyFilter()
     end
+end
+
+-- "Remember my place": if the user exited the plugin while reading an
+-- article, reopen that same article on the page they left off on.
+-- Runs once per plugin open, on the initial cache load — not after
+-- refetches, setting changes, or filter toggles within the same session.
+function NewsstandUI:_restoreLastRead()
+    if self._restored then return end
+    self._restored = true
+
+    local last = Config.getLastRead()
+    if not last or not last.link or last.link == "" then return end
+    if #self.articles == 0 then return end
+
+    -- Find the saved article in the current (filtered) article list.
+    local idx
+    for i, art in ipairs(self.articles) do
+        if art.link == last.link then idx = i; break end
+    end
+    if not idx then return end  -- article no longer in the cache
+
+    local ArticleReader = require("modules/ui/article_reader")
+    ArticleReader.open{
+        article       = self.articles[idx],
+        articles      = self.articles,
+        article_index = idx,
+        start_page    = last.page,
+        on_close = function()
+            Cache.saveArticles(self.articles)
+            self:_populateItems()
+        end,
+        on_exit = function()
+            self:onClose()
+        end,
+    }
 end
 
 -- Fetch all configured feeds, save to cache, and repopulate the list.
@@ -1041,6 +1094,66 @@ function NewsstandUI:_openMenu()
                 self:_openAbout()
             end }},
         },
+    }
+    UIManager:show(dialog)
+end
+
+-- Show a bookshelf-style full-screen start menu (separate from the hamburger
+-- menu).  Large, prominent buttons stacked vertically like a home screen
+-- launcher, inspired by bookshelf.koplugin's start menu.
+function NewsstandUI:_openBookshelfMenu()
+    local Screen = require("device").screen
+    local sw, sh = Screen:getWidth(), Screen:getHeight()
+
+    local dialog
+    local closed = false
+    local function close_dlg()
+        if closed then return end
+        closed = true
+        UIManager:close(dialog)
+    end
+
+    local items = {
+        { text = Icons.FETCH .. "  " .. _("Fetch Articles"), callback = function()
+            close_dlg()
+            local ConfirmBox = require("ui/widget/confirmbox")
+            UIManager:show(ConfirmBox:new{
+                text = _("Fetch articles from all feeds?\nThis may take a moment."),
+                ok_text = _("Fetch"),
+                ok_callback = function()
+                    UIManager:nextTick(function() self:_fetch() end)
+                end,
+            })
+        end },
+        { text = Icons.FEEDS .. "  " .. _("All Feeds"), callback = function()
+            close_dlg()
+        end },
+        { text = Icons.SETTINGS .. "  " .. _("Settings"), callback = function()
+            close_dlg()
+            self:_openSettings()
+        end },
+        { text = Icons.SETTINGS .. "  " .. _("Reader Settings"), callback = function()
+            close_dlg()
+            local ReaderSettingsUI = require("modules/ui/reader_settings")
+            UIManager:show(ReaderSettingsUI:new{})
+        end },
+        { text = Icons.INFO .. "  " .. _("About"), callback = function()
+            close_dlg()
+            self:_openAbout()
+        end },
+        { text = Icons.EXIT .. "  " .. _("Exit Plugin"), callback = function()
+            close_dlg()
+            self:onClose()
+        end },
+    }
+
+    dialog = Menu:new{
+        title = _("Newsstand"),
+        item_table = items,
+        width   = sw,
+        height  = sh,
+        is_borderless = true,
+        is_popout     = false,
     }
     UIManager:show(dialog)
 end
@@ -2075,6 +2188,70 @@ function NewsstandUI:onSwipeRightEdge(_, ges_ev)
         self:_adjustWarmth(-10)
         return true
     end
+    return false
+end
+
+-- Tap on the top bar: open KOReader's main menu (the "top shelf" menu that
+-- appears when tapping the top of the screen in a book reader).  Bookshelf
+-- registers its entries (Open Bookshelf, Settings, About, etc.) there via
+-- addToMainMenu, so this shows bookshelf's options exactly as they appear
+-- in bookshelf.  Existing clickable areas (hamburger menu on the left,
+-- close button on the right) are excluded so they keep their own behavior.
+--
+-- UIManager:sendEvent only delivers a gesture to the TOPMOST widget
+-- (Newsstand's), so FileManager underneath never sees the tap.  Forward it
+-- to FM's own menu-open touch zone (the same zone KOReader uses when you tap
+-- the top bar in the file browser / a book), exactly as
+-- bookshelf.koplugin's GestureZones.tryFMZones does: walk FM's zones plus its
+-- child modules' zones, match id:find("^filemanager_*") and the gesture
+-- range, then call the zone's handler with the raw gesture.
+--
+-- No fallbacks (fm.handleEvent, fm.onMenuTap, UIManager:show(fm.menu)) and no
+-- onCloseAllMenus hook: those are what made the menu take two taps to open and
+-- left Newsstand's input dead after the menu closed.  FM owns its menu and
+-- its open/close lifecycle; we just hand it the tap.
+function NewsstandUI:onTapTopBar(widget, ges_ev)
+    local pos = ges_ev.pos
+    if not pos then return false end
+
+    local button_size = Screen:scaleBySize(32)
+    local pad = Screen:scaleBySize(10)
+    local left_zone_w = button_size + pad      -- hamburger menu area
+    local right_zone_w = button_size + pad     -- close button area
+
+    -- Don't intercept taps on existing clickable areas.
+    if pos.x < left_zone_w then
+        return false  -- let the hamburger menu handle it
+    end
+    if pos.x > self.screen_w - right_zone_w then
+        return false  -- let the close button handle it
+    end
+
+    -- Forward the tap to FileManager's menu-open zone so KOReader's main menu
+    -- opens natively (bookshelf's entries show on it via addToMainMenu).
+    local ok, FM = pcall(require, "apps/filemanager/filemanager")
+    local fm = ok and FM and FM.instance
+    if fm then
+        local zone_lists = { fm._ordered_touch_zones }
+        for _i, child in ipairs(fm) do
+            if child ~= fm.file_chooser
+               and type(child) == "table"
+               and type(child._ordered_touch_zones) == "table" then
+                zone_lists[#zone_lists + 1] = child._ordered_touch_zones
+            end
+        end
+        for _i, zones in ipairs(zone_lists) do
+            for _j, tzone in ipairs(zones) do
+                local id = tzone.def and tzone.def.id
+                if id and type(id) == "string" and id:find("^filemanager_")
+                   and tzone.gs_range and tzone.gs_range:match(ges_ev)
+                   and tzone.handler then
+                    if tzone.handler(ges_ev) then return true end
+                end
+            end
+        end
+    end
+
     return false
 end
 

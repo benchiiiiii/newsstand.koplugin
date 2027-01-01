@@ -148,6 +148,8 @@ function NewsstandUI:init()
     }
     local native_status_bar_h = self.native_status_bar:getHeight()
     self.native_status_bar_h  = native_status_bar_h
+    self.screen_w             = screen_w
+    self.screen_h             = screen_h
     local title_h = 0  -- no separate title bar; title lives in the status bar
 
     -- ── Top bar tap: show KOReader's main menu on blank areas of the top bar ─

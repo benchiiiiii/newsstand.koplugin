@@ -5,6 +5,7 @@
 
 local Button          = require("ui/widget/button")
 local ButtonDialog    = require("ui/widget/buttondialog")
+local Menu            = require("ui/widget/menu")
 local CenterContainer = require("ui/widget/container/centercontainer")
 local InfoMessage     = require("ui/widget/infomessage")
 local Config          = require("modules/data/config")
@@ -1101,7 +1102,6 @@ end
 -- menu).  Large, prominent buttons stacked vertically like a home screen
 -- launcher, inspired by bookshelf.koplugin's start menu.
 function NewsstandUI:_openBookshelfMenu()
-    local Menu = require("ui/widget/menu")
     local Screen = require("device").screen
     local sw, sh = Screen:getWidth(), Screen:getHeight()
 
@@ -2216,67 +2216,59 @@ function NewsstandUI:onTapTopBar(widget, ges_ev)
 
     -- Open KOReader's main menu (the "top shelf" menu).  Bookshelf registers its
     -- entries (Open Bookshelf, Settings, About, etc.) on this menu via
-    -- addToMainMenu, so it shows bookshelf's actual options.  Single tap to
-    -- open; the menu closes itself (tap outside / select an item).  When it
-    -- closes we repaint Newsstand so its input zones work again.
+    -- addToMainMenu, so it shows bookshelf's actual options.  Instead of
+    -- reusing FileManager's fm.menu widget (which captures all input and
+    -- never releases control back to Newsstand), probe its item_table and
+    -- build Newsstand's own full-screen Menu widget so Newsstand fully
+    -- controls the lifecycle — single tap to open, clean close, input works
+    -- normally afterwards.
+    local Screen = require("device").screen
+    local sw, sh = Screen:getWidth(), Screen:getHeight()
+
     local opened = false
     local ok, err = pcall(function()
         -- Try FileManager context first (Newsstand usually runs over FileManager)
         local ok_fm, FM = pcall(require, "apps/filemanager/filemanager")
         local fm = ok_fm and FM and FM.instance
+        local items = nil
         if fm then
-            if fm.menu and UIManager:isWidgetShown(fm.menu) then
-                -- Already open; leave it, KOReader will close it on its own.
-                opened = true
-                return
+            local fm_menu = fm.menu
+            if type(fm_menu.setUpdateItemTable) == "function" then
+                pcall(fm_menu.setUpdateItemTable, fm_menu)
             end
-            -- Prefer FileManager's own menu-open method: it sets up proper
-            -- close zones (tap outside to dismiss) that a bare UIManager:show
-            -- does not provide.
-            if type(fm.onMenuTap) == "function" then
-                fm:onMenuTap()
-                opened = true
-            elseif fm.menu then
-                if type(fm.menu.setUpdateItemTable) == "function" then
-                    pcall(fm.menu.setUpdateItemTable, fm.menu)
-                end
-                UIManager:show(fm.menu)
+            if fm_menu and fm_menu.item_table and type(fm_menu.item_table) == "table" then
+                items = fm_menu.item_table
                 opened = true
             end
         end
-        -- Try ReaderUI context (if a book is open)
+        -- Try ReaderUI context if FileManager didn't yield items
         if not opened then
             local ok_rui, RUI = pcall(require, "apps/reader/readerui")
             local rui = ok_rui and RUI and RUI.instance
-            if rui then
-                if rui.menu and UIManager:isWidgetShown(rui.menu) then
-                    opened = true
-                elseif type(rui.onMenuTap) == "function" then
-                    rui:onMenuTap()
-                    opened = true
-                elseif rui.menu then
-                    if type(rui.menu.setUpdateItemTable) == "function" then
-                        pcall(rui.menu.setUpdateItemTable, rui.menu)
-                    end
-                    UIManager:show(rui.menu)
+            if rui and rui.menu then
+                local rui_menu = rui.menu
+                if type(rui_menu.setUpdateItemTable) == "function" then
+                    pcall(rui_menu.setUpdateItemTable, rui_menu)
+                end
+                if rui_menu.item_table and type(rui_menu.item_table) == "table" then
+                    items = rui_menu.item_table
                     opened = true
                 end
             end
         end
-        -- Once KOReader's menu is on screen, poll until it closes, then
-        -- repaint Newsstand so its buttons (hamburger, close, items) work again.
-        if opened then
-            local function repaint_when_closed()
-                local still_fm = fm and fm.menu and UIManager:isWidgetShown(fm.menu)
-                local still_rui = rui and rui.menu and UIManager:isWidgetShown(rui.menu)
-                if not still_fm and not still_rui then
-                    UIManager:setDirty("all", "full")
-                    UIManager:forceRePaint()
-                else
-                    UIManager:scheduleIn(0.5, repaint_when_closed)
-                end
-            end
-            UIManager:scheduleIn(0.5, repaint_when_closed)
+
+        if opened and items then
+            -- Build Newsstand's own Menu widget with the probed items.
+            -- Full-screen, borderless — matches bookshelf's MenuHost look.
+            local dialog = Menu:new{
+                title = _("Newsstand"),
+                item_table = items,
+                width   = sw,
+                height  = sh,
+                is_borderless = true,
+                is_popout     = false,
+            }
+            UIManager:show(dialog)
         end
     end)
     if not ok then

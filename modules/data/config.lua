@@ -162,6 +162,10 @@ function Config.saveLastRead(link, title, page)
     }):flush()
 end
 
+function Config.clearLastRead()
+    settings():saveSetting("last_read", nil):flush()
+end
+
 local DEFAULT_READER_SETTINGS = {
     font_file    = "",   -- "" = let MuPDF use its default serif
     font_size    = 21.0, -- pt (matches KOReader's default)

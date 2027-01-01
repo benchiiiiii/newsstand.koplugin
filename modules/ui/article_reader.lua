@@ -919,8 +919,9 @@ function ArticleReader:onTapTitle()
     end, function(prefs)
         self:_applyPrefs(prefs)
     end, function()
-        -- Exit Plugin from article view: close the reader, then fully exit
-        -- by closing the feed view too.
+        -- Exit Plugin from article view: remember the reading position, then
+        -- close the reader and fully exit by closing the feed view too.
+        self._exitingPlugin = true
         self:onClose()
         if self.on_exit then self.on_exit() end
     end, false, function()
@@ -1073,7 +1074,13 @@ function ArticleReader:_showTextMenu(text)
                 { text = Icons.SEARCH .. "  " .. _("Search in Google"), callback = function()
                     UIManager:close(dialog)
                     local url = "https://www.google.com/search?q=" .. urlEncode(text)
-                    Device:openUrl(url)
+                    if Device.openUrl then
+                        Device:openUrl(url)
+                    else
+                        UIManager:show(Notification:new{
+                            text = _("Opening links in the browser is not supported on this device"),
+                        })
+                    end
                 end },
             },
         },
@@ -1129,14 +1136,21 @@ function ArticleReader:onClose()
     -- Full e-ink flash so the feed list underneath redraws without ghosting.
     UIManager:setDirty(nil, "full")
     if not self._navigating then
-        -- "Remember my place": save the article + page the user left off on
-        -- so reopening the plugin returns them here.  Skipped when navigating
-        -- between articles (_navigating is set before those closes).
-        local html = self.layout_group[self.html_idx]
-        local page = html and html.page_number or 1
-        if self.article and self.article.link and self.article.link ~= "" then
-            Config.saveLastRead(self.article.link, self.article.title or "", page)
+        -- "Remember my place": only remember the position when the user exits
+        -- the plugin while in an article (_exitingPlugin is set by the Exit
+        -- Plugin action).  When the reader is closed to return to the feed
+        -- view, clear any remembered position so exiting from the feed view
+        -- does not recall an article on the next open.
+        if self._exitingPlugin then
+            local html = self.layout_group[self.html_idx]
+            local page = html and html.page_number or 1
+            if self.article and self.article.link and self.article.link ~= "" then
+                Config.saveLastRead(self.article.link, self.article.title or "", page)
+            end
+        else
+            Config.clearLastRead()
         end
+        self._exitingPlugin = false
     end
     if self.on_close then
         self.on_close()

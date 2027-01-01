@@ -24,6 +24,7 @@
 --   on_close callback when user exits the reader (not on navigate)
 
 local Blitbuffer       = require("ffi/blitbuffer")
+local Button           = require("ui/widget/button")
 local Config           = require("modules/data/config")
 local Device           = require("device")
 local Event            = require("ui/event")
@@ -564,7 +565,6 @@ function ArticleReader:init()
     -- ── Bottom status bar: page label above progress bar, percent at right ──
     local gap   = Screen:scaleBySize(4)   -- gap between label row and bar row
     local pct_w = Screen:scaleBySize(40)  -- room for "100%"
-    local label_w = Screen:scaleBySize(150) -- room for "Page N of N"
 
     self.page_label = TextWidget:new{
         text = "",
@@ -601,11 +601,25 @@ function ArticleReader:init()
     self.pct_max_w = pct_test:getSize().w
     pct_test:free()
 
-    self.label_span = HorizontalSpan:new{ width = screen_w - label_w }
+    -- ── Page-turn buttons flanking the page label ──────────────────────────
+    self.prev_page_btn = Button:new{
+        icon      = "chevron.left",
+        callback  = function() self:_turnPage(-1) end,
+        bordersize = 0,
+    }
+    self.next_page_btn = Button:new{
+        icon      = "chevron.right",
+        callback  = function() self:_turnPage(1) end,
+        bordersize = 0,
+    }
+
     self.label_row = HorizontalGroup:new{
-        align = "center",  -- vertically center label within its row
-        self.label_span,
+        align = "center",  -- vertically center within its row
+        self.prev_page_btn,
+        HorizontalSpan:new{ width = Screen:scaleBySize(8) },
         self.page_label,
+        HorizontalSpan:new{ width = Screen:scaleBySize(8) },
+        self.next_page_btn,
     }
 
     self.status_bar = VerticalGroup:new{
@@ -743,18 +757,23 @@ function ArticleReader:_updatePageLabel()
     end
     if self.page_label then
         self.page_label:setText(self:_pageLabelText())
-        -- Align the page label's right edge with the percent readout's right
-        -- edge (not the screen edge).  The percent column starts at
-        -- screen_w - pct_w and the percent text sits inside it.
-        if self.label_span then
-            local label_w  = self.page_label:getSize().w
-            local pct_w    = Screen:scaleBySize(40)
-            local pct_act_w = self.progress_pct:getSize().w
-            local target_right = self.screen_w - pct_w + pct_act_w
-            self.label_span.width = math.max(0, target_right - label_w)
-            self.label_row:resetLayout()
-            self.status_bar:resetLayout()
-        end
+    end
+    self:_updatePageButtons()
+end
+
+-- Enable/disable page-turn buttons based on the current page position.
+function ArticleReader:_updatePageButtons()
+    local html = self.layout_group[self.html_idx]
+    if not html or not html.page_count then
+        if self.prev_page_btn then self.prev_page_btn:enableDisable(false) end
+        if self.next_page_btn then self.next_page_btn:enableDisable(false) end
+        return
+    end
+    if self.prev_page_btn then
+        self.prev_page_btn:enableDisable(html.page_number > 1)
+    end
+    if self.next_page_btn then
+        self.next_page_btn:enableDisable(html.page_number < html.page_count)
     end
 end
 

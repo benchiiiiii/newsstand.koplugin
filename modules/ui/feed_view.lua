@@ -270,7 +270,8 @@ self.fetch_status = TextWidget:new{
     local item_h        = art_settings.blurb_enabled and ITEM_HEIGHT
                           or (ITEM_HEIGHT - SNIPPET_H)
     local sep_h         = Size.line.thin
-    local compact_gap   = art_settings.blurb_enabled and 0 or Screen:scaleBySize(2)
+    local compact_gap   = art_settings.blurb_enabled and 0
+                          or math.max(2, Screen:scaleBySize(2))
     -- Account for separators + fixed compact gap so items never overflow
     -- list_h (which would push the footer off screen).
     self.items_per_page = math.max(1, math.floor((self.list_h + sep_h) / (item_h + sep_h + compact_gap)))
@@ -1859,7 +1860,8 @@ function NewsstandUI:_populateItems(thumbnails_only)
     local item_h       = art_settings.blurb_enabled and ITEM_HEIGHT
                          or (ITEM_HEIGHT - SNIPPET_H)
     local sep_h        = Size.line.thin
-    local compact_gap  = art_settings.blurb_enabled and 0 or Screen:scaleBySize(2)
+    local compact_gap  = art_settings.blurb_enabled and 0
+                         or math.max(2, Screen:scaleBySize(2))
     -- Account for separators + fixed compact gap so items never overflow
     -- list_h (which would push the footer off screen).
     self.items_per_page = math.max(1, math.floor((self.list_h + sep_h) / (item_h + sep_h + compact_gap)))
@@ -1890,6 +1892,11 @@ function NewsstandUI:_populateItems(thumbnails_only)
     -- of how many articles happen to be on the page; all extra space goes
     -- to the bottom spacer instead.
     local max_gap     = Screen:scaleBySize(art_settings.blurb_enabled and 8 or 2)
+    -- Compact mode needs a minimum visible gap so the separator line never
+    -- touches a card on low-DPI screens where scaleBySize(2) could return 0 or 1.
+    if not art_settings.blurb_enabled then
+        max_gap = math.max(2, max_gap)
+    end
     local gap
     if art_settings.blurb_enabled then
         gap = (page_count > 1) and math.min(math.floor(remaining / gap_count), max_gap) or 0

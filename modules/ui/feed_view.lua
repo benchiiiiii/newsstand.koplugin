@@ -2214,32 +2214,63 @@ function NewsstandUI:onTapTopBar(widget, ges_ev)
         return false  -- let the close button handle it
     end
 
-    -- Try to open KOReader's main menu through the FileManager or ReaderUI
-    -- instance.  Bookshelf's entries are registered on this menu, so showing
-    -- it gives the user bookshelf's actual menu.
+    -- Toggle KOReader's main menu if it's already on screen; otherwise open it.
+    -- Bookshelf registers its entries (Open Bookshelf, Settings, About, etc.)
+    -- on this menu via addToMainMenu, so it shows bookshelf's actual options.
     local opened = false
     local ok, err = pcall(function()
         -- Try FileManager context first (Newsstand usually runs over FileManager)
         local ok_fm, FM = pcall(require, "apps/filemanager/filemanager")
         local fm = ok_fm and FM and FM.instance
-        if fm and fm.menu then
-            if type(fm.menu.setUpdateItemTable) == "function" then
-                pcall(fm.menu.setUpdateItemTable, fm.menu)
+        if fm then
+            -- If the menu is already showing, close it (toggle behavior) so
+            -- taps return to Newsstand underneath.
+            if fm.menu and UIManager:isWidgetShown(fm.menu) then
+                UIManager:close(fm.menu)
+                UIManager:setDirty("all", "full")
+                opened = true
+                return
             end
-            UIManager:show(fm.menu)
-            opened = true
-            return
+            -- Prefer FileManager's own menu-open method, which sets up proper
+            -- close zones (tap outside to dismiss) that a bare UIManager:show
+            -- does not provide.
+            if type(fm.onMenuTap) == "function" then
+                fm:onMenuTap()
+                opened = true
+                return
+            end
+            if fm.menu then
+                if type(fm.menu.setUpdateItemTable) == "function" then
+                    pcall(fm.menu.setUpdateItemTable, fm.menu)
+                end
+                UIManager:show(fm.menu)
+                opened = true
+                return
+            end
         end
         -- Try ReaderUI context (if a book is open)
         local ok_rui, RUI = pcall(require, "apps/reader/readerui")
         local rui = ok_rui and RUI and RUI.instance
-        if rui and rui.menu then
-            if type(rui.menu.setUpdateItemTable) == "function" then
-                pcall(rui.menu.setUpdateItemTable, rui.menu)
+        if rui then
+            if rui.menu and UIManager:isWidgetShown(rui.menu) then
+                UIManager:close(rui.menu)
+                UIManager:setDirty("all", "full")
+                opened = true
+                return
             end
-            UIManager:show(rui.menu)
-            opened = true
-            return
+            if type(rui.onMenuTap) == "function" then
+                rui:onMenuTap()
+                opened = true
+                return
+            end
+            if rui.menu then
+                if type(rui.menu.setUpdateItemTable) == "function" then
+                    pcall(rui.menu.setUpdateItemTable, rui.menu)
+                end
+                UIManager:show(rui.menu)
+                opened = true
+                return
+            end
         end
     end)
     if not ok then

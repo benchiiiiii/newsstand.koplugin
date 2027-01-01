@@ -180,9 +180,10 @@ function ReaderSettingsUI:init()
 
     -- Article images toggle row: displays "On" / "Off", taps to toggle
     local function row_images_tap()
-        local art_img = Config.getArticleSettings().article_images_enabled
-        art_img = not art_img
-        Config.getArticleSettings().article_images_enabled = art_img
+        local settings = Config.getArticleSettings()
+        settings.article_images_enabled = not settings.article_images_enabled
+        Config.saveArticleSettings(settings)
+        row_images_val:setText(settings.article_images_enabled and "On" or "Off")
         if self.on_change then self.on_change(Config.getReaderSettings()) end
     end
     local row_images_val = TextWidget:new{

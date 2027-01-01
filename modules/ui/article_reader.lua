@@ -767,10 +767,22 @@ function ArticleReader:_turnPage(delta)
     if not html then return end
     local new_page = html.page_number + delta
     if new_page < 1 then
+        -- At first page going back: if from a linked article, return to parent;
+        -- otherwise go to previous article in list.
+        if self._from_link then
+            self:_goBack()
+            return
+        end
         self:_navigateTo(self.article_index - 1)
         return
     end
     if new_page > html.page_count then
+        -- At last page going forward: if from a linked article, return to parent;
+        -- otherwise go to next article in list.
+        if self._from_link then
+            self:_goBack()
+            return
+        end
         self:_navigateTo(self.article_index + 1)
         return
     end
@@ -1228,10 +1240,12 @@ function ArticleReader:onSwipe(_, ges_ev)
         self:_turnPage(-1)      -- swipe right → previous page (→ prev article on first page)
         return true
     elseif ges_ev.direction == "north" then
-        self:_navigateTo(self.article_index + 1)  -- swipe up → next article
+        -- swipe up → next article (or back to parent if from linked article)
+        if self._from_link then self:_goBack() else self:_navigateTo(self.article_index + 1) end
         return true
     elseif ges_ev.direction == "south" then
-        self:_navigateTo(self.article_index - 1)  -- swipe down → previous article
+        -- swipe down → previous article (or back to parent if from linked article)
+        if self._from_link then self:_goBack() else self:_navigateTo(self.article_index - 1) end
         return true
     elseif ges_ev.direction == "northeast"
         or ges_ev.direction == "northwest"

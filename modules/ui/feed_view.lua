@@ -1101,42 +1101,59 @@ end
 -- menu).  Large, prominent buttons stacked vertically like a home screen
 -- launcher, inspired by bookshelf.koplugin's start menu.
 function NewsstandUI:_openBookshelfMenu()
+    local Menu = require("ui/widget/menu")
+    local Screen = require("device").screen
+    local sw, sh = Screen:getWidth(), Screen:getHeight()
+
     local dialog
-    dialog = ButtonDialog:new{
-        buttons = {
-            -- Primary action: full-width fetch button
-            {{ text = Icons.FETCH .. "  " .. _("Fetch Articles"), callback = function()
-                UIManager:close(dialog)
-                local ConfirmBox = require("ui/widget/confirmbox")
-                UIManager:show(ConfirmBox:new{
-                    text = _("Fetch articles from all feeds?\nThis may take a moment."),
-                    ok_text = _("Fetch"),
-                    ok_callback = function()
-                        UIManager:nextTick(function() self:_fetch() end)
-                    end,
-                })
-            end }},
-            {{ text = Icons.FEEDS .. "  " .. _("All Feeds"), callback = function()
-                UIManager:close(dialog)
-            end }},
-            {{ text = Icons.SETTINGS .. "  " .. _("Settings"), callback = function()
-                UIManager:close(dialog)
-                self:_openSettings()
-            end }},
-            {{ text = Icons.SETTINGS .. "  " .. _("Reader Settings"), callback = function()
-                UIManager:close(dialog)
-                local ReaderSettingsUI = require("modules/ui/reader_settings")
-                UIManager:show(ReaderSettingsUI:new{})
-            end }},
-            {{ text = Icons.INFO .. "  " .. _("About"), callback = function()
-                UIManager:close(dialog)
-                self:_openAbout()
-            end }},
-            {{ text = Icons.EXIT .. "  " .. _("Exit Plugin"), callback = function()
-                UIManager:close(dialog)
-                self:onClose()
-            end }},
-        },
+    local closed = false
+    local function close_dlg()
+        if closed then return end
+        closed = true
+        UIManager:close(dialog)
+    end
+
+    local items = {
+        { text = Icons.FETCH .. "  " .. _("Fetch Articles"), callback = function()
+            close_dlg()
+            local ConfirmBox = require("ui/widget/confirmbox")
+            UIManager:show(ConfirmBox:new{
+                text = _("Fetch articles from all feeds?\nThis may take a moment."),
+                ok_text = _("Fetch"),
+                ok_callback = function()
+                    UIManager:nextTick(function() self:_fetch() end)
+                end,
+            })
+        end },
+        { text = Icons.FEEDS .. "  " .. _("All Feeds"), callback = function()
+            close_dlg()
+        end },
+        { text = Icons.SETTINGS .. "  " .. _("Settings"), callback = function()
+            close_dlg()
+            self:_openSettings()
+        end },
+        { text = Icons.SETTINGS .. "  " .. _("Reader Settings"), callback = function()
+            close_dlg()
+            local ReaderSettingsUI = require("modules/ui/reader_settings")
+            UIManager:show(ReaderSettingsUI:new{})
+        end },
+        { text = Icons.INFO .. "  " .. _("About"), callback = function()
+            close_dlg()
+            self:_openAbout()
+        end },
+        { text = Icons.EXIT .. "  " .. _("Exit Plugin"), callback = function()
+            close_dlg()
+            self:onClose()
+        end },
+    }
+
+    dialog = Menu:new{
+        title = _("Newsstand"),
+        item_table = items,
+        width   = sw,
+        height  = sh,
+        is_borderless = true,
+        is_popout     = false,
     }
     UIManager:show(dialog)
 end

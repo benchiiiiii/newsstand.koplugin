@@ -799,7 +799,8 @@ end
 
 -- Close this reader and return to the parent article (not the feed view).
 -- If we came from a linked article, navigate to the parent article in the list;
--- otherwise return to the feed view.
+-- otherwise return to the feed view. Prevents loop by checking if the parent
+-- article is the currently displayed article (in which case just close).
 function ArticleReader:_goBack()
     if self.parent_article then
       -- We came from a linked article; find the parent's index and navigate to it.
@@ -807,6 +808,15 @@ function ArticleReader:_goBack()
       if self.articles then
           for i, art in ipairs(self.articles) do
               if art == self.parent_article or art.link == self.parent_article.link then
+                  -- Prevent loop: if the parent article IS the current article,
+                  -- don't navigate to it again; just close to return to feed view.
+                  if art == self.article then
+                      -- Parent is current article; close and return to feed view
+                      _PARENT_ARTICLE_LINK = nil
+                      _PARENT_ARTICLE_PAGE = nil
+                      self:onClose()
+                      return
+                  end
                   parent_idx = i
                   break
               end

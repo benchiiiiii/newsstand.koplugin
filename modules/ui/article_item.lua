@@ -220,7 +220,7 @@ function ArticleItem:init()
     local adj_snippet_h  = TEXT_COL_H - actual_title_h - gap_h - meta_h
 
     local snippet_widget = nil
-    if art_settings.blurb_enabled then
+    if s.blurb_enabled then
         snippet_widget = TextBoxWidget:new{
             text      = self.article.snippet,
             face      = snippet_face,

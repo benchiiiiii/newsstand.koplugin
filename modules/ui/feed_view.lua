@@ -72,6 +72,7 @@ local Screen = Device.screen
 -- the plugin root, which require() may not resolve, so we read it directly.
 local LOCAL_VERSION = "unknown"
 local LOCAL_RELEASE = "unknown"
+local LOCAL_COMMIT  = "unknown"
 do
     local info = debug.getinfo(1, "S")
     if info and info.source then
@@ -87,6 +88,8 @@ do
             if v then LOCAL_VERSION = v end
             local r = content:match('release%s*=%s*"([^"]+)"')
             if r then LOCAL_RELEASE = r end
+            local c = content:match('commit%s*=%s*"([^"]+)"')
+            if c then LOCAL_COMMIT = c end
         end
     end
 end
@@ -296,20 +299,22 @@ self.fetch_status = TextWidget:new{
         self.outer_group,
     }
 
+    self:_loadFromCache()
+
     -- Restore saved feed view page from last session, clamped to valid range.
     local saved_page = Config.getLastFeedPage()
     if saved_page and saved_page > 1 then
         self.show_page = saved_page
     end
 
-    self:_loadFromCache()
-
-    -- Clamp show_page to valid page range after cache load (article count may
-    -- have changed, making the saved page invalid).
     local pages = math.max(1, math.ceil(#self.articles / self.items_per_page))
     if self.show_page > pages then
         self.show_page = pages
     end
+
+    -- _loadFromCache() already called _populateItems() with show_page=1
+    -- (via _applyFilter). Repopulate with the restored page.
+    self:_populateItems()
 
     -- If the user exited while reading an article last time, return them to
     -- that same article and page ("remember my place").
@@ -1396,7 +1401,7 @@ function NewsstandUI:_checkForUpdate()
             os.remove(tmpfile)
             self._update_check_tmpfile = nil
 
-            local local_commit = Config.getLastUpdateCommit()
+            local local_commit = LOCAL_COMMIT
 
             if remote_commit and remote_commit ~= "" and remote_commit ~= local_commit then
                 local ConfirmBox = require("ui/widget/confirmbox")

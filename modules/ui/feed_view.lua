@@ -2133,7 +2133,7 @@ end
 -- Tap on the top bar: show KOReader's main menu (like tapping the top of the
 -- screen in a book reader).  Existing clickable areas (hamburger menu on the
 -- left, close button on the right) are excluded so they keep their own behavior.
-function NewsstandUI:onTapTopBar(_, ges_ev)
+function NewsstandUI:onTapTopBar(widget, ges_ev)
     local pos = ges_ev.pos
     if not pos then return false end
 

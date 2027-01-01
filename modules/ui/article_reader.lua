@@ -1064,6 +1064,22 @@ function ArticleReader:_showTextMenu(text)
                     UIManager:close(dialog)
                     self:_lookupWikipedia(text)
                 end },
+                { text = Icons.SEARCH .. "  " .. _("Search in Web Browser"), callback = function()
+                    UIManager:close(dialog)
+                    -- Trigger the webbrowser plugin's search dialog via KOReader's
+                    -- dispatcher event.  The webbrowser plugin (omer-faruq/webbrowser.koplugin)
+                    -- registers the "webbrowser_show" action with event "ShowWebBrowser",
+                    -- which opens its search/URL dialog.  The user can then paste or type
+                    -- the selected text to search.
+                    local ok, err = pcall(function()
+                        UIManager:broadcastEvent(Event:new("ShowWebBrowser"))
+                    end)
+                    if not ok then
+                        UIManager:show(Notification:new{
+                            text = _("Web browser plugin not available"),
+                        })
+                    end
+                end },
             },
         },
     }

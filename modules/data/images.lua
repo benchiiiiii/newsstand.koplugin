@@ -39,6 +39,17 @@ local function decodeUrl(url)
               :gsub("&quot;", '"'):gsub("&apos;", "'")
 end
 
+-- Validate that a URL is http/https (upgrading protocol-relative "//" URLs).
+-- Returns the normalized URL, or nil if it can't be used for a network request.
+local function validHttpUrl(url)
+    if not url or url == "" then return nil end
+    if not url:match("^https?://") then
+        if url:match("^//") then url = "https:" .. url end
+        if not url:match("^https?://") then return nil end
+    end
+    return url
+end
+
 -- ── Download backend ────────────────────────────────────────────────────────
 local function downloadImageLuaSec(url, fpath)
     -- Guard against URLs LuaSocket can't parse (empty, nil, missing scheme,
@@ -143,11 +154,9 @@ end
 -- Like downloadImage but never makes a network request: returns the local
 -- filename only if the image is already cached on disk, otherwise nil.
 local function downloadImageCached(url)
-    url = decodeUrl(url)
-    local fname = urlHash(url) .. "." .. guessExt(url)
-    local fpath = IMAGE_DIR .. "/" .. fname
+    local fpath = imagePath(url)
     local f = io.open(fpath, "rb")
-    if f then f:close(); return fname end
+    if f then f:close(); return fpath:match("([^/]+)$") end
     return nil
 end
 
@@ -156,21 +165,15 @@ end
 -- to IMAGE_DIR) on success, or nil on failure.  Already-cached files are
 -- returned immediately without a network request.
 local function downloadImage(url)
+    url = validHttpUrl(url)
+    if not url then return nil end
     url = decodeUrl(url)
 
-    -- Guard against empty or malformed URLs before any network call.
-    if not url or url == "" then return nil end
-    if not url:match("^https?://") then
-        if url:match("^//") then url = "https:" .. url end
-        if not url:match("^https?://") then return nil end
-    end
-
-    local fname = urlHash(url) .. "." .. guessExt(url)
-    local fpath = IMAGE_DIR .. "/" .. fname
+    local fpath = imagePath(url)
 
     -- Cache hit
     local f = io.open(fpath, "rb")
-    if f then f:close(); return fname end
+    if f then f:close(); return fpath:match("([^/]+)$") end
 
     local ok = downloadImageLuaSec(url, fpath)
     if ok then

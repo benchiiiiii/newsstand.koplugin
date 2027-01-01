@@ -35,7 +35,6 @@ local Screen = Device.screen
 local _cover_scale_cache = {}
 
 local Dates = require("modules/data/dates")
-local formatDate = function(raw) return Dates.formatDate(raw, false) end
 
 -- ── Shared layout constants (exported so ui.lua can use them) ─────────────────
 local PAD     = Screen:scaleBySize(10)   -- general-purpose padding unit
@@ -152,7 +151,7 @@ function ArticleItem:init()
     if self.article.author and self.article.author ~= "" then
         table.insert(meta_parts, self.article.author)
     end
-    local fmt_date = formatDate(self.article.date)
+    local fmt_date = Dates.formatDate(self.article.date)
     if fmt_date then table.insert(meta_parts, fmt_date) end
 
     local meta_widget = nil

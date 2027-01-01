@@ -96,24 +96,13 @@ function Config.getArticleSettings()
     local saved = settings():readSetting("article_settings")
     -- Merge with defaults so new keys always have a value even after upgrades.
     -- Booleans need explicit nil-check: `false or default` would use the default.
-    local thumb = DEFAULT_ARTICLE_SETTINGS.thumbnails_enabled
-    if saved and saved.thumbnails_enabled ~= nil then
-        thumb = saved.thumbnails_enabled
+    -- Numeric fields need it too: `0 or default` would break
+    -- max_cache_age_days = 0 ("Never expire").
+    local function bool(key)
+        local v = DEFAULT_ARTICLE_SETTINGS[key]
+        if saved and saved[key] ~= nil then v = saved[key] end
+        return v
     end
-    local art_img = DEFAULT_ARTICLE_SETTINGS.article_images_enabled
-    if saved and saved.article_images_enabled ~= nil then
-        art_img = saved.article_images_enabled
-    end
-    local ft = DEFAULT_ARTICLE_SETTINGS.fulltext_enabled
-    if saved and saved.fulltext_enabled ~= nil then
-        ft = saved.fulltext_enabled
-    end
-    local cdns = DEFAULT_ARTICLE_SETTINGS.custom_dns
-    if saved and saved.custom_dns ~= nil then
-        cdns = saved.custom_dns
-    end
-    -- Numeric fields also need nil-checks: `0 or default` would use the default,
-    -- which silently breaks max_cache_age_days = 0 ("Never expire").
     local function num(key)
         if saved and saved[key] ~= nil then return saved[key] end
         return DEFAULT_ARTICLE_SETTINGS[key]
@@ -121,12 +110,12 @@ function Config.getArticleSettings()
     return {
         items_per_feed         = num("items_per_feed"),
         max_cache_age_days     = num("max_cache_age_days"),
-        thumbnails_enabled     = thumb,
-        article_images_enabled = art_img,
+        thumbnails_enabled     = bool("thumbnails_enabled"),
+        article_images_enabled = bool("article_images_enabled"),
         card_font_size         = num("card_font_size"),
-        fulltext_enabled       = ft,
+        fulltext_enabled       = bool("fulltext_enabled"),
         fulltext_url           = (saved and saved.fulltext_url)       or DEFAULT_ARTICLE_SETTINGS.fulltext_url,
-        custom_dns             = cdns,
+        custom_dns             = bool("custom_dns"),
         update_branch          = (saved and saved.update_branch)     or DEFAULT_ARTICLE_SETTINGS.update_branch,
     }
 end

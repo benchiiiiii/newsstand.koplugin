@@ -21,6 +21,7 @@ local InputContainer  = require("ui/widget/container/inputcontainer")
 local InputDialog     = require("ui/widget/inputdialog")
 local LineWidget      = require("ui/widget/linewidget")
 local Cache           = require("modules/data/cache")
+local Plugindir       = require("modules/data/plugindir")
 local lfs             = require("libs/libkoreader-lfs")
 local Parser          = require("modules/data/parser")
 local Size            = require("ui/size")
@@ -73,22 +74,62 @@ local Screen = Device.screen
 local LOCAL_VERSION = "unknown"
 local LOCAL_RELEASE = "unknown"
 do
-    local info = debug.getinfo(1, "S")
-    if info and info.source then
-        local src = info.source:sub(2)  -- strip leading "@"
-        local dir = src:match("^(.*)/[^/]*$") or ""  -- modules/ui
-        dir = dir:match("^(.*)/[^/]*$") or ""         -- modules
-        dir = dir:match("^(.*)/[^/]*$") or ""         -- newsstand.koplugin (plugin root)
-        local f = io.open(dir .. "/_meta.lua", "r")
-        if f then
-            local content = f:read("*a")
-            f:close()
-            local v = content:match('version%s*=%s*"([^"]+)"')
-            if v then LOCAL_VERSION = v end
-            local r = content:match('release%s*=%s*"([^"]+)"')
-            if r then LOCAL_RELEASE = r end
+    local f = io.open(Plugindir.PLUGIN_DIR .. "/_meta.lua", "r")
+    if f then
+        local content = f:read("*a")
+        f:close()
+        local v = content:match('version%s*=%s*"([^"]+)"')
+        if v then LOCAL_VERSION = v end
+        local r = content:match('release%s*=%s*"([^"]+)"')
+        if r then LOCAL_RELEASE = r end
+    end
+end
+
+-- Read the fetch-result tmpfile written by the background subprocess.
+-- Returns (article_count, errors_text).  Deletes the tmpfile afterwards.
+local function readFetchResult(tmpfile)
+    local article_count = 0
+    local errors_text   = ""
+    local f = io.open(tmpfile, "r")
+    if f then
+        article_count = tonumber(f:read("*l")) or 0
+        errors_text   = f:read("*a") or ""
+        f:close()
+    end
+    if tmpfile then os.remove(tmpfile) end
+    return article_count, errors_text
+end
+
+-- Reload the article cache from disk, retrying on a short schedule until
+-- articles appear or the retry budget (~15 seconds) is exhausted.
+local function retryLoadUntilSeen(self)
+    local retries = 0
+    local function retryLoad()
+        retries = retries + 1
+        self:_loadFromCache()
+        if #self.articles == 0 and retries < 30 then
+            UIManager:scheduleIn(0.5, retryLoad)
         end
     end
+    retryLoad()
+end
+
+-- Restore the parent-article position if this close is coming back from a
+-- linked article.  Returns true when the parent was found and handled (the
+-- caller should skip its normal close logic), false otherwise.
+local function restoreParentPosition(self)
+    if _PARENT_ARTICLE_LINK and _PARENT_ARTICLE_PAGE then
+        for i, art in ipairs(self.articles) do
+            if art.link == _PARENT_ARTICLE_LINK then
+                Cache.saveArticles(self.articles)
+                self:_populateItems()
+                _PARENT_ARTICLE_LINK = nil
+                _PARENT_ARTICLE_PAGE = nil
+                return true
+            end
+        end
+    end
+    return false
 end
 
 -- ─────────────────────────────────────────────────────────────────────────────
@@ -377,24 +418,10 @@ function NewsstandUI:_restoreLastRead()
         article_index = idx,
         start_page    = last.page,
         on_close = function()
-            -- Restore parent article position if coming from a linked article
-            if _PARENT_ARTICLE_LINK and _PARENT_ARTICLE_PAGE then
-                for i, art in ipairs(self.articles) do
-                    if art.link == _PARENT_ARTICLE_LINK then
-                        -- Parent article found; save state and repopulate
-                        -- showing the parent article at the saved page
-                        Cache.saveArticles(self.articles)
-                        self:_populateItems()
-                        -- The feed view now displays the parent article
-                        -- The reader can be reopened at this article's position
-                        _PARENT_ARTICLE_LINK = nil
-                        _PARENT_ARTICLE_PAGE = nil
-                        return
-                    end
-                end
+            if not restoreParentPosition(self) then
+                Cache.saveArticles(self.articles)
+                self:_populateItems()
             end
-            Cache.saveArticles(self.articles)
-            self:_populateItems()
         end,
     }
 end
@@ -450,7 +477,7 @@ function NewsstandUI:_startBackgroundFetch()
     -- Count active (non-excluded) feeds for progress display.
     local total_feeds = 0
     for _, feed in ipairs(Config.getFeeds()) do
-        if not feed.exclude then total_feeds = total_feeds + 1 end
+        if feed.include ~= false then total_feeds = total_feeds + 1 end
     end
 
     local pid = ffiutil.runInSubProcess(function()
@@ -480,6 +507,13 @@ function NewsstandUI:_startBackgroundFetch()
         local result_articles = {}
         local result_errors   = {}
         local result_error    = nil
+
+        -- Build the set of dismissed links so cleared articles don't reappear.
+        local dismissed_list = Cache.loadDismissed()
+        local dismissed_set  = {}
+        for _, link in ipairs(dismissed_list) do
+            dismissed_set[link] = true
+        end
 
         local ok, err = pcall(function()
             Parser.fetchAll(feeds,
@@ -565,6 +599,17 @@ function NewsstandUI:_startBackgroundFetch()
             end
         end
 
+        -- Drop dismissed links so cleared articles don't reappear on refresh.
+        if next(dismissed_set) then
+            local kept = {}
+            for _, art in ipairs(result_articles) do
+                if not dismissed_set[art.link or ""] then
+                    table.insert(kept, art)
+                end
+            end
+            result_articles = kept
+        end
+
         Cache.cleanOrphanedImages(result_articles)
         -- Only overwrite the cache when we actually got articles.  If every
         -- feed failed we keep the old cache so the user isn't left empty.
@@ -638,17 +683,7 @@ function NewsstandUI:_applyFetchResult(pid)
     end
     reap()
 
-    local article_count = 0
-    local errors_text = ""
-    local f = io.open(tmpfile, "r")
-    if f then
-        article_count = tonumber(f:read("*l")) or 0
-        errors_text = f:read("*a") or ""
-        f:close()
-    end
-    if tmpfile then
-        os.remove(tmpfile)
-    end
+    local article_count, errors_text = readFetchResult(tmpfile)
 
     local progfile = self._fetch_progfile
     self._fetch_pid   = nil
@@ -667,23 +702,7 @@ function NewsstandUI:_applyFetchResult(pid)
             Config.saveLastAutoFetch(os.date("%Y-%m-%d"))
         end
         self:_loadFromCache()
-
-        -- If the fetch completed but the cache read returned empty, the disk
-        -- write may not be visible yet, or the subprocess may have written the
-        -- cache without updating the tmpfile count.  Retry immediately and then
-        -- on a short schedule until we see the articles or run out of retries.
-        if #self.articles == 0 then
-            local retries = 0
-            local function retryLoad()
-                retries = retries + 1
-                self:_loadFromCache()
-                if #self.articles == 0 and retries < 30 then
-                    UIManager:scheduleIn(0.5, retryLoad)
-                end
-            end
-            -- Immediate first retry, then scheduled retries (up to ~15 seconds).
-            retryLoad()
-        end
+        retryLoadUntilSeen(self)
 
         if errors_text and errors_text ~= "" then
             -- Parse individual failed feeds (format: "feedname: error message").
@@ -691,7 +710,7 @@ function NewsstandUI:_applyFetchResult(pid)
             -- "/path/to/file.lua:45: message" don't get split in the middle.
             local failed_feeds = {}
             for line in errors_text:gmatch("[^\r\n]+") do
-                local name, err = line:match("^([^:]+): (.+)$")
+                local name, err = line:match("^(.*): (.+)$")
                 if name then
                     table.insert(failed_feeds, {
                         name = name:match("^%s*(.-)%s*$"),
@@ -780,6 +799,13 @@ function NewsstandUI:_reloadSingleFeed(feed_name)
         local result_articles = {}
         local result_error = nil
 
+        -- Build the set of dismissed links so cleared articles don't reappear.
+        local dismissed_list = Cache.loadDismissed()
+        local dismissed_set  = {}
+        for _, link in ipairs(dismissed_list) do
+            dismissed_set[link] = true
+        end
+
         local ok, err = pcall(function()
             Parser.fetchAll({target},
                 function(articles, errors)
@@ -798,7 +824,8 @@ function NewsstandUI:_reloadSingleFeed(feed_name)
             result_error = tostring(err)
         end
 
-        -- Merge: drop existing articles from this feed, add the fresh ones.
+        -- Merge: drop existing articles from this feed, add the fresh ones,
+        -- carrying over saved/read flags from any previously-saved copy.
         local existing = Cache.loadArticles(999999)
         local kept = {}
         for _, art in ipairs(existing) do
@@ -806,8 +833,35 @@ function NewsstandUI:_reloadSingleFeed(feed_name)
                 table.insert(kept, art)
             end
         end
+        -- Index fresh articles by link so persistence flags survive the reload.
+        local fresh_by_link = {}
+        for _, art in ipairs(result_articles) do
+            fresh_by_link[art.link or ""] = art
+        end
+        for _, old in ipairs(existing) do
+            if old.source == feed_name and old.saved then
+                local fresh = fresh_by_link[old.link or ""]
+                if fresh then
+                    fresh.saved = true
+                    fresh.read  = old.read
+                else
+                    table.insert(kept, old)
+                end
+            end
+        end
         for _, art in ipairs(result_articles) do
             table.insert(kept, art)
+        end
+
+        -- Drop dismissed links so cleared articles don't reappear.
+        if next(dismissed_set) then
+            local kept2 = {}
+            for _, art in ipairs(kept) do
+                if not dismissed_set[art.link or ""] then
+                    table.insert(kept2, art)
+                end
+            end
+            kept = kept2
         end
 
         if #kept > 0 then
@@ -851,15 +905,7 @@ function NewsstandUI:_applySingleFeedResult(pid)
     local tmpfile = self._reload_tmpfile
     local feed_name = self._reload_feed_name
 
-    local article_count = 0
-    local errors_text = ""
-    local f = io.open(tmpfile, "r")
-    if f then
-        article_count = tonumber(f:read("*l")) or 0
-        errors_text = f:read("*a") or ""
-        f:close()
-    end
-    if tmpfile then os.remove(tmpfile) end
+    local article_count, errors_text = readFetchResult(tmpfile)
 
     self._reload_pid      = nil
     self._reload_tmpfile  = nil
@@ -868,21 +914,7 @@ function NewsstandUI:_applySingleFeedResult(pid)
 
     if not self._closed then
         self:_loadFromCache()
-
-        -- If the fetch completed but the cache read returned empty, retry
-        -- immediately and then on a short schedule until we see the articles
-        -- or run out of retries.
-        if #self.articles == 0 then
-            local retries = 0
-            local function retryLoad()
-                retries = retries + 1
-                self:_loadFromCache()
-                if #self.articles == 0 and retries < 30 then
-                    UIManager:scheduleIn(0.5, retryLoad)
-                end
-            end
-            retryLoad()
-        end
+        retryLoadUntilSeen(self)
 
         if errors_text and errors_text ~= "" then
             UIManager:show(Notification:new{
@@ -1432,16 +1464,7 @@ end
 
 -- Download the latest plugin files from GitHub and install them locally.
 function NewsstandUI:_performUpdate()
-    -- Determine plugin root directory from this file's location.
-    local info = debug.getinfo(1, "S")
-    local plugin_dir = ""
-    if info and info.source then
-        local src = info.source:sub(2)  -- strip leading "@"
-        local dir = src:match("^(.*)/[^/]*$") or ""  -- modules/ui
-        dir = dir:match("^(.*)/[^/]*$") or ""         -- modules
-        dir = dir:match("^(.*)/[^/]*$") or ""         -- newsstand.koplugin (plugin root)
-        plugin_dir = dir
-    end
+    local plugin_dir = Plugindir.PLUGIN_DIR
 
     local ffiutil = require("ffi/util")
     local tmpfile = os.tmpname()
@@ -1549,14 +1572,9 @@ end
 --   "SoloFeed"               → "SoloFeed"
 local function providerOf(source)
     if not source then return nil end
-    local i = #source
-    while i >= 3 do
-        if source:sub(i - 2, i) == " - " then
-            return source:sub(1, i - 3)
-        end
-        i = i - 1
-    end
-    return source
+    -- Everything before the last " - " separator is the provider;
+    -- feeds without " - " are their own provider.
+    return source:match("^(.*) %- .-$") or source
 end
 
 -- Title keywords that mark an article as sponsored / paid content.
@@ -1946,20 +1964,7 @@ function NewsstandUI:_populateItems(thumbnails_only)
                     articles      = articles,
                     article_index = i,
                     on_close      = function()
-                        -- Restore parent article position if coming from a linked article
-                        if _PARENT_ARTICLE_LINK and _PARENT_ARTICLE_PAGE then
-                            for i, art in ipairs(self.articles) do
-                                if art.link == _PARENT_ARTICLE_LINK then
-                                    -- Parent article found; save state and repopulate
-                                    -- showing the parent article at the saved page
-                                    Cache.saveArticles(self.articles)
-                                    self:_populateItems()
-                                    _PARENT_ARTICLE_LINK = nil
-                                    _PARENT_ARTICLE_PAGE = nil
-                                    return
-                                end
-                            end
-                        end
+                        if restoreParentPosition(self) then return end
                         -- Merge any articles that exist only in the filtered
                         -- list (e.g. linked articles added via _openLink) into
                         -- the master list so they persist to disk. Without this,

@@ -398,6 +398,9 @@ function Parser.needsFullText(art)
         and _needsFullText(art)
 end
 
+-- Forward declaration: defined later in the parse-helpers section.
+local firstImageUrl
+
 -- Fetch full text into `art` (modified in place).  Returns true on success.
 -- On failure the summary is kept and the next open tries again.
 -- When `force` is true, the extraction is attempted even if the user disabled
@@ -454,9 +457,7 @@ function Parser.ensureFullText(art, force)
             art.source = _extractDomain(art.link)
         end
     end
-    art.image_url = art.image_url
-        or full_html:match('<img[^>]+src%s*=%s*"(https?://[^"]+)"')
-        or full_html:match("<img[^>]+src%s*=%s*'(https?://[^']+)'")
+    art.image_url = art.image_url or firstImageUrl(full_html)
     art.ft_done   = true
     return true
 end
@@ -607,7 +608,7 @@ end
 -- ── parse helpers ─────────────────────────────────────────────────────────────
 
 -- Extract the src URL of the first  element found in an HTML string.
-local function firstImageUrl(html)
+function firstImageUrl(html)
     if not html then return nil end
     return html:match('<img[^>]+src%s*=%s*"(https?://[^"]+)"')
         or html:match("<img[^>]+src%s*=%s*'(https?://[^']+)'")

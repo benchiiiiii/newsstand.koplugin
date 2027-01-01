@@ -14,7 +14,7 @@ local logger = require("logger")
 local DNS = {}
 
 -- ── Configuration ───────────────────────────────────────────────────────────
-local SERVERS     = { "192.168.19.22" }
+local SERVERS     = { "8.8.8.8", "1.1.1.1" }
 local TIMEOUT     = 3       -- seconds per server
 local DEFAULT_TTL = 300     -- cache TTL when response has none
 local MIN_TTL     = 60

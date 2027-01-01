@@ -27,7 +27,6 @@ local Screen = require("device").screen
 local ArticleMenu = {}
 
 local Dates = require("modules/data/dates")
-local formatDate = function(raw) return Dates.formatDate(raw) end
 
 -- Download a newly saved article for offline reading.
 local function downloadSaved(article, articles, on_change)
@@ -71,7 +70,7 @@ function ArticleMenu.show(article, articles, on_change, on_settings_change, on_e
         table.insert(meta_parts, article.author)
     end
     if article.date and article.date ~= "" then
-        local d = formatDate(article.date)
+        local d = Dates.formatDate(article.date)
         if d then
             table.insert(meta_parts, d)
         end
@@ -179,7 +178,7 @@ function ArticleMenu.show(article, articles, on_change, on_settings_change, on_e
     local extra = VerticalGroup:new{ align = "left" }
     if #meta_parts > 0 then
         table.insert(extra, TextBoxWidget:new{
-            text      = table.concat(meta_parts, " · "),
+            text      = table.concat(meta_parts, " | "),
             face      = Font:getFace("cfont", 14),
             width     = dialog.title_group_width,
             alignment = "left",

@@ -96,6 +96,23 @@ local function writeCacheFile(data)
     return true
 end
 
+-- Read and parse the cache file, returning the decoded table or nil on any
+-- error (missing file, empty content, load failure, pcall failure, or
+-- non-table result).  Centralises the io.open → read → close → load → pcall
+-- pattern so a cache format change only needs one edit.
+local function readCacheFile()
+    local f = io.open(CACHE_FILE, "r")
+    if not f then return nil end
+    local content = f:read("*a")
+    f:close()
+    if not content or content == "" then return nil end
+    local chunk, loadErr = load(content, CACHE_FILE, "t")
+    if not chunk then return nil end
+    local ok, data = pcall(chunk)
+    if not ok or type(data) ~= "table" then return nil end
+    return data
+end
+
 local Cache = {}
 
 -- Returns the cached article list, filtering out articles older than
@@ -105,19 +122,9 @@ local Cache = {}
 -- cache file.
 function Cache.loadArticles(max_age_days)
     local all = {}
-    local f = io.open(CACHE_FILE, "r")
-    if f then
-        local content = f:read("*a")
-        f:close()
-        if content and content ~= "" then
-            local chunk, loadErr = load(content, CACHE_FILE, "t")
-            if chunk then
-                local ok, data = pcall(chunk)
-                if ok and type(data) == "table" and data.articles then
-                    all = data.articles
-                end
-            end
-        end
+    local data = readCacheFile()
+    if data and data.articles then
+        all = data.articles
     end
     if not max_age_days or max_age_days <= 0 then return all end
 
@@ -152,21 +159,7 @@ end
 -- Wipes the article cache and all cached images, preserving saved articles.
 -- After this call loadArticles() returns only saved articles until the next fetch.
 function Cache.clearCache()
-    local all = { articles = {}, last_fetched_at = nil }
-    local f = io.open(CACHE_FILE, "r")
-    if f then
-        local content = f:read("*a")
-        f:close()
-        if content and content ~= "" then
-            local chunk, loadErr = load(content, CACHE_FILE, "t")
-            if chunk then
-                local ok, data = pcall(chunk)
-                if ok and type(data) == "table" then
-                    all = data
-                end
-            end
-        end
-    end
+    local all = readCacheFile() or { articles = {}, last_fetched_at = nil }
 
     local saved = {}
     if type(all.articles) == "table" then
@@ -210,40 +203,14 @@ end
 -- Returns the set of dismissed article links (articles the user deleted after
 -- reading).  These are excluded from future fetches so they don't reappear.
 function Cache.loadDismissed()
-    local f = io.open(CACHE_FILE, "r")
-    if f then
-        local content = f:read("*a")
-        f:close()
-        if content and content ~= "" then
-            local chunk, loadErr = load(content, CACHE_FILE, "t")
-            if chunk then
-                local ok, data = pcall(chunk)
-                if ok and type(data) == "table" then
-                    return data.dismissed or {}
-                end
-            end
-        end
-    end
+    local data = readCacheFile()
+    if data then return data.dismissed or {} end
     return {}
 end
 
 -- Persists the dismissed link set.
 function Cache.saveDismissed(dismissed)
-    local f = io.open(CACHE_FILE, "r")
-    local existing = { articles = {}, last_fetched_at = nil, dismissed = {} }
-    if f then
-        local content = f:read("*a")
-        f:close()
-        if content and content ~= "" then
-            local chunk, loadErr = load(content, CACHE_FILE, "t")
-            if chunk then
-                local ok, data = pcall(chunk)
-                if ok and type(data) == "table" then
-                    existing = data
-                end
-            end
-        end
-    end
+    local existing = readCacheFile() or { articles = {}, last_fetched_at = nil, dismissed = {} }
     existing.dismissed = dismissed
     writeCacheFile(existing)
 end

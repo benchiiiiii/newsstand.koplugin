@@ -68,7 +68,6 @@ local function escapeHtml(s)
 end
 
 local Dates = require("modules/data/dates")
-local formatDate = function(raw) return Dates.formatDate(raw) end
 
 -- Estimate reading time from plain text (~200 wpm).  Returns "N min read"
 -- or nil when the text is too short to be worth displaying.
@@ -266,7 +265,7 @@ function ArticleReader:init()
 
     -- Meta line 3: "Date | reading time"
     local meta3_parts = {}
-    local fmt_date = formatDate(self.article.date)
+    local fmt_date = Dates.formatDate(self.article.date)
     if fmt_date then
         table.insert(meta3_parts, escapeHtml(fmt_date))
     end

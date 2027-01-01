@@ -38,7 +38,7 @@ local function xmlEscape(s)
         :gsub("<", "&lt;")
         :gsub(">", "&gt;")
         :gsub('"', "&quot;")
-        :gsub("'", "&apos;")
+        :gsub("'", "&#39;")
 end
 
 -- Estimate reading time (~200 wpm) from an article's plain text.
@@ -47,7 +47,7 @@ local function readingTime(text)
     local words = 0
     for _ in text:gmatch("%S+") do words = words + 1 end
     if words == 0 then return nil end
-    return "~" .. math.max(1, math.ceil(words / 200)) .. " min read"
+    return math.max(1, math.ceil(words / 200)) .. " min read"
 end
 
 -- Build a safe, truncated filename base from an article title.
@@ -152,12 +152,16 @@ function Epub.export(article)
 
     -- Constrain images, then localize remote ones (downloads if online) so the
     -- epub is self-contained.  Offline, remote images that were never cached
-    -- are dropped rather than left as broken links.
-    local html = Images.constrainImages(article.content or "")
-    if require("ui/network/manager"):isConnected() then
-        html = Images.localizeImages(html)
-    else
-        html = html:gsub("<[Ii][Mm][Gg][^>]-[Ss][Rr][Cc]%s*=%s*[\"']https?://[^>]*>", "")
+    -- are dropped rather than left as broken links.  When images_done is set
+    -- (article_reader.download already constrained+localized), skip re-processing.
+    local html = article.content or ""
+    if not article.images_done then
+        html = Images.constrainImages(html)
+        if require("ui/network/manager"):isConnected() then
+            html = Images.localizeImages(html)
+        else
+            html = html:gsub("<[Ii][Mm][Gg][^>]-[Ss][Rr][Cc]%s*=%s*[\"']https?://[^>]*>", "")
+        end
     end
 
     local image_files = Images.referencedFilenames(html)

@@ -6,7 +6,9 @@
 -- can be edited on a computer or imported from another RSS reader.
 -- All other settings (article limits, reader prefs) live in settings.lua.
 --
--- All data lives inside the plugin folder: <plugin>/newsstand-settings/
+-- All data lives in KOReader's device-local data directory:
+--   DataStorage:getDataDir() .. "/newsstand-settings"
+-- (each device keeps its own feeds/settings; nothing is synced with plugin updates)
 --
 -- Public API:
 --   Config.getFeeds()                    → { { name, url }, … }
@@ -24,7 +26,8 @@ local LuaSettings = require("luasettings")
 local OPML        = require("modules/data/opml")
 local Plugindir   = require("modules/data/plugindir")
 
--- All data lives inside the plugin folder: <plugin>/newsstand-settings/
+-- All data lives in KOReader's device-local data directory:
+--   DataStorage:getDataDir() .. "/newsstand-settings"
 local BASE_DIR      = Plugindir.BASE_DIR
 lfs.mkdir(BASE_DIR)  -- no-op if already exists
 local SETTINGS_FILE = BASE_DIR .. "/settings.lua"

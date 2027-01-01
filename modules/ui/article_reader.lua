@@ -564,6 +564,7 @@ function ArticleReader:init()
     -- ── Bottom status bar: page label above progress bar, percent at right ──
     local gap   = Screen:scaleBySize(4)   -- gap between label row and bar row
     local pct_w = Screen:scaleBySize(40)  -- room for "100%"
+    local label_w = Screen:scaleBySize(150) -- room for "Page N of N"
 
     self.page_label = TextWidget:new{
         text = "",
@@ -600,8 +601,6 @@ function ArticleReader:init()
     self.pct_max_w = pct_test:getSize().w
     pct_test:free()
 
-    -- ── Page label with right-aligned spacer ─────────────────────────────────
-    local label_w = Screen:scaleBySize(150) -- room for "Page N of N"
     self.label_span = HorizontalSpan:new{ width = screen_w - label_w }
     self.label_row = HorizontalGroup:new{
         align = "center",  -- vertically center label within its row
@@ -744,6 +743,18 @@ function ArticleReader:_updatePageLabel()
     end
     if self.page_label then
         self.page_label:setText(self:_pageLabelText())
+        -- Align the page label's right edge with the percent readout's right
+        -- edge (not the screen edge).  The percent column starts at
+        -- screen_w - pct_w and the percent text sits inside it.
+        if self.label_span then
+            local label_w  = self.page_label:getSize().w
+            local pct_w    = Screen:scaleBySize(40)
+            local pct_act_w = self.progress_pct:getSize().w
+            local target_right = self.screen_w - pct_w + pct_act_w
+            self.label_span.width = math.max(0, target_right - label_w)
+            self.label_row:resetLayout()
+            self.status_bar:resetLayout()
+        end
     end
 end
 
@@ -834,13 +845,9 @@ function ArticleReader.open(args, before_show)
     local needs_ft = Parser.needsFullText(art)
     local online   = NetworkMgr:isConnected()
 
-    -- linked articles show a shorter status string
-    local msg_text = _("Fetching ") .. (art.title or "")
-    if art.title and art.title:find("Linked Article") then
-        msg_text = _("Fetching Linked Article")
-    end
     local msg = InfoMessage:new{
-        text = (needs_ft and online and msg_text or _("Opening ")),
+        text = (needs_ft and online and _("Fetching full text: ") or _("Opening "))
+            .. (art.title or ""),
     }
     UIManager:show(msg)
     UIManager:forceRePaint()
@@ -989,22 +996,6 @@ function ArticleReader:_onLinkTapped(link)
     end
 end
 
--- Extract host from URL for use as article source (e.g. "nytimes.com").
-local function urlHost(u)
-    if not u then return nil end
-    -- protocol-relative //example.com/path
-    local host = u:match("^//([^/]+)")
-    if host then return host end
-    -- http/https://example.com/path
-    host = u:match("^[%w%+%-]+://([^/]+)")
-    if host then
-        -- strip userinfo if present: user:pass@host
-        host = host:match("^[^@]*@(.+)$") or host
-        return host
-    end
-    return nil
-end
-
 -- Open an external link right in Newsstand via the full-text extractor.
 -- The new article remembers where we came from so tapping its back icon
 -- returns here, on the page we were reading.
@@ -1013,14 +1004,14 @@ function ArticleReader:_openLink(url)
     local page = html and html.page_number or 1
 
     -- Build a minimal article record for the link target.
-    -- source extracted from URL host; author/date will be filled in from
-    -- full-text HTML by Parser:ensureFullText when available.
+    -- source / author / date are left nil/empty and will be extracted from the
+    -- full-text HTML when the article is opened (see Parser:ensureFullText).
     local link_article = {
         title     = _("Linked Article"),
         link      = url,
         content   = "",
         full_text = "",
-        source    = urlHost(url),
+        source    = nil,
         date      = "",
         author    = nil,
     }

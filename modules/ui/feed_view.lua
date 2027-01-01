@@ -64,7 +64,6 @@ local ArticleItemModule = require("modules/ui/article_item")
 local ArticleItem       = ArticleItemModule.ArticleItem
 local ITEM_HEIGHT       = ArticleItemModule.ITEM_HEIGHT
 local PAD               = ArticleItemModule.PAD
-local SNIPPET_H         = ArticleItemModule.SNIPPET_H
 
 local Screen = Device.screen
 
@@ -266,16 +265,7 @@ self.fetch_status = TextWidget:new{
 
     -- ── Article list area ────────────────────────────────────────────────────
     self.list_h         = screen_h - title_h - native_status_bar_h - footer_h
-    local art_settings  = Config.getArticleSettings()
-    local item_h        = art_settings.blurb_enabled and ITEM_HEIGHT
-                          or (ITEM_HEIGHT - SNIPPET_H)
-    local sep_h         = Size.line.thin
-    -- 15px gap between status bar and first article; included in list_h budget
-    local top_gap       = Screen:scaleBySize(15)
-    local compact_gap   = art_settings.blurb_enabled and 0 or 2
-    -- Account for separators + compact gap + top_gap so items never overflow
-    -- list_h (which would push the footer off screen).
-    self.items_per_page = math.max(1, math.floor((self.list_h - top_gap + sep_h) / (item_h + sep_h + compact_gap)))
+    self.items_per_page = math.max(1, math.floor(self.list_h / ITEM_HEIGHT))
     self.item_width     = screen_w
 
     -- Spacer height is recalculated on every page turn in _populateItems() so
@@ -309,16 +299,6 @@ self.fetch_status = TextWidget:new{
     -- Load from cache immediately (non-blocking).  If the cache is empty the
     -- user will see a prompt to tap the refresh button.
     self:_loadFromCache()
-
-    -- Resume at the page the user was on when they last left the feed view.
-    -- Cleared on every refetch, so a refresh always restarts at page 1.
-    local saved_page = Config.getLastFeedPage()
-    if saved_page and saved_page >= 1 and #self.articles > 0 then
-        local total = #(self.filtered or self.articles)
-        local pages = math.max(1, math.ceil(total / self.items_per_page))
-        self.show_page = math.max(1, math.min(saved_page, pages))
-        self:_populateItems()
-    end
 
     -- If the user exited while reading an article last time, return them to
     -- that same article and page ("remember my place").
@@ -407,10 +387,6 @@ function NewsstandUI:_fetch()
     -- Prevent concurrent fetches
     if self._fetching then return end
     self._fetching = true
-
-    -- A refetch forgets the remembered feed-view page: a refresh restarts at page 1.
-    self.show_page = 1
-    Config.clearLastFeedPage()
 
     -- Show fetching status in the footer (non-blocking)
     self:_setFetchStatus(_("Fetching…"))
@@ -756,10 +732,6 @@ function NewsstandUI:_reloadSingleFeed(feed_name)
         })
         return
     end
-
-    -- A reload is also a refetch: restart at page 1.
-    self.show_page = 1
-    Config.clearLastFeedPage()
 
     self:_setFetchStatus(T(_("Reloading %1…"), feed_name))
 
@@ -1390,7 +1362,6 @@ function NewsstandUI:_checkForUpdate()
             os.remove(tmpfile)
             self._update_check_tmpfile = nil
 
-            local branch_label = (branch == "develop") and "develop" or "main"
             if remote_version and remote_version ~= "" and remote_version ~= LOCAL_VERSION then
                 local ConfirmBox = require("ui/widget/confirmbox")
                 local dialog
@@ -1405,7 +1376,7 @@ function NewsstandUI:_checkForUpdate()
                     UIManager:close(dialog)
                 end
                 dialog = ConfirmBox:new{
-                    text = T(_("UPDATE AVAILABLE (branch: %1)\n\nCurrent version: v%2\nUpdated version: v%3"), branch_label, LOCAL_VERSION, remote_version),
+                    text = T(_("UPDATE AVAILABLE\n\nCurrent version: v%1\nUpdated version: v%2"), LOCAL_VERSION, remote_version),
                     ok_text = _("Proceed"),
                     ok_callback = proceed,
                     cancel_text = _("Dismiss"),
@@ -1414,7 +1385,7 @@ function NewsstandUI:_checkForUpdate()
                 UIManager:show(dialog)
             else
                 UIManager:show(Notification:new{
-                    text = T(_("Newsstand is up to date on %1 (v%2)"), branch_label, LOCAL_VERSION),
+                    text = T(_("Newsstand is up to date (v%1)"), LOCAL_VERSION),
                 })
             end
             return
@@ -1857,16 +1828,6 @@ function NewsstandUI:_populateItems(thumbnails_only)
     local total    = #articles
     self._shown_articles = articles
 
-    local art_settings = require("modules/data/config").getArticleSettings()
-    local item_h       = art_settings.blurb_enabled and ITEM_HEIGHT
-                         or (ITEM_HEIGHT - SNIPPET_H)
-    local sep_h        = Size.line.thin
-    local top_gap      = Screen:scaleBySize(15)
-    local compact_gap  = art_settings.blurb_enabled and 0 or 2
-    -- Account for separators + compact gap + top_gap so items never overflow
-    -- the available list height.
-    self.items_per_page = math.max(1, math.floor((self.list_h - top_gap + sep_h) / (item_h + sep_h + compact_gap)))
-
     self.pages     = math.max(1, math.ceil(total / self.items_per_page))
     self.show_page = math.min(self.show_page, self.pages)
 
@@ -1874,38 +1835,31 @@ function NewsstandUI:_populateItems(thumbnails_only)
     self.article_list:clear()
     self.article_list:resetLayout()
 
-    -- 15px gap between status bar and first article
+    -- Gap below the status bar so the first article isn't accidentally
+    -- tapped when aiming for the hamburger menu (top-left of status bar).
+    local top_gap = Screen:scaleBySize(15)
     table.insert(self.article_list, VerticalSpan:new{ width = top_gap })
 
     local start_idx   = (self.show_page - 1) * self.items_per_page + 1
     local end_idx     = math.min(start_idx + self.items_per_page - 1, total)
     local page_count  = end_idx - start_idx + 1
-    local content_h   = page_count * item_h
+    local sep_h       = Size.line.thin
+    local content_h   = page_count * ITEM_HEIGHT
                       + math.max(0, page_count - 1) * sep_h
-    -- Remaining height after articles + separator lines, minus top_gap already
-    -- consumed at the top of the article list.
-    local remaining   = math.max(0, self.list_h - top_gap - content_h)
-
+    local remaining   = math.max(0, self.list_h - content_h)
     local gap_count   = math.max(1, page_count - 1)
-    -- Inter-article gap.  When the blurb is on, distribute leftover space
-    -- between gaps (capped at max_gap).  When the blurb is off (compact
-    -- mode) use a fixed 2px gap so every article is spaced the same regardless
-    -- of how many articles happen to be on the page; all extra space goes
-    -- to the bottom spacer instead.
-    local max_gap     = art_settings.blurb_enabled and 8 or 2
-    local gap
-    if art_settings.blurb_enabled then
-        gap = (page_count > 1) and math.min(math.floor(remaining / gap_count), max_gap) or 0
-    else
-        gap = (page_count > 1) and max_gap or 0
-    end
+    -- Cap the inter-article gap so articles don't drift far apart on tall
+    -- screens; leftover space flows to the bottom spacer instead.
+    local max_gap     = Screen:scaleBySize(8)
+    local gap         = (page_count > 1) and math.min(math.floor(remaining / gap_count), max_gap) or 0
     local extra_px    = math.max(0, ((page_count > 1) and (remaining - gap * gap_count) or remaining) - top_gap)
     self.list_spacer.width = extra_px
 
+    local art_settings = require("modules/data/config").getArticleSettings()
     for i = start_idx, end_idx do
         local item = ArticleItem:new{
             width        = self.item_width,
-            height       = item_h,
+            height       = ITEM_HEIGHT,
             article      = articles[i],
             art_settings = art_settings,
             -- Tap opens the article.  If it's saved and an EPUB exists,
@@ -2024,25 +1978,21 @@ function NewsstandUI:_openPageJumpDialog()
             { text = "-5", callback = function()
                 UIManager:close(dialog)
                 self.show_page = math.max(1, self.show_page - 5)
-                Config.saveLastFeedPage(self.show_page)
                 self:_populateItems()
             end },
             { text = "-1", callback = function()
                 UIManager:close(dialog)
                 self.show_page = math.max(1, self.show_page - 1)
-                Config.saveLastFeedPage(self.show_page)
                 self:_populateItems()
             end },
             { text = "+1", callback = function()
                 UIManager:close(dialog)
                 self.show_page = math.min(pages, self.show_page + 1)
-                Config.saveLastFeedPage(self.show_page)
                 self:_populateItems()
             end },
             { text = "+5", callback = function()
                 UIManager:close(dialog)
                 self.show_page = math.min(pages, self.show_page + 5)
-                Config.saveLastFeedPage(self.show_page)
                 self:_populateItems()
             end },
         },
@@ -2084,7 +2034,6 @@ function NewsstandUI:_enterCustomPage()
                         if val then
                             local pages = self.pages or 1
                             self.show_page = math.max(1, math.min(pages, val))
-                            Config.saveLastFeedPage(self.show_page)
                             self:_populateItems()
                         end
                         UIManager:close(dialog)
@@ -2100,7 +2049,6 @@ end
 function NewsstandUI:nextPage()
     if self.show_page < self.pages then
         self.show_page = self.show_page + 1
-        Config.saveLastFeedPage(self.show_page)
         self:_populateItems()
     end
 end
@@ -2108,7 +2056,6 @@ end
 function NewsstandUI:prevPage()
     if self.show_page > 1 then
         self.show_page = self.show_page - 1
-        Config.saveLastFeedPage(self.show_page)
         self:_populateItems()
     end
 end
@@ -2291,8 +2238,6 @@ end
 function NewsstandUI:onClose()
     self.native_status_bar:stop()
     self._closed = true
-    -- Remember where the user left off (cleared on the next refetch).
-    Config.saveLastFeedPage(self.show_page)
     self:_stopThumbnails()
     if self._thumb_unsaved then Cache.saveArticles(self.articles) end
     UIManager:close(self)

@@ -96,6 +96,13 @@ function SettingsUI:init()
     local row3 = makeRow(_("Thumbnail images"), self.thumb_val,
                          function() self:_toggleThumbnails() end)
 
+    self.blurb_val = TextWidget:new{
+	    text = self.s.blurb_enabled and _("On") or _("Off"),
+	    face = VALUE_FACE,
+	}
+    local row4 = makeRow(_("Show article blurb"), self.blurb_val,
+	                     function() self:_toggleBlurb() end)
+
     self.card_font_val = TextWidget:new{
         text = tostring(self.s.card_font_size),
         face = VALUE_FACE,
@@ -148,8 +155,8 @@ function SettingsUI:init()
         CenterContainer:new{ dimen = Geom:new{ w = popup_w, h = ROW_H }, row1 },
         CenterContainer:new{ dimen = Geom:new{ w = popup_w, h = ROW_H }, row2 },
         CenterContainer:new{ dimen = Geom:new{ w = popup_w, h = ROW_H }, row3 },
+        CenterContainer:new{ dimen = Geom:new{ w = popup_w, h = ROW_H }, row4 },
         CenterContainer:new{ dimen = Geom:new{ w = popup_w, h = ROW_H }, row5 },
-        CenterContainer:new{ dimen = Geom:new{ w = popup_w, h = ROW_H }, row6 },
         CenterContainer:new{ dimen = Geom:new{ w = popup_w, h = ROW_H }, row7 },
         CenterContainer:new{ dimen = Geom:new{ w = popup_w, h = ROW_H }, row8 },
         CenterContainer:new{ dimen = Geom:new{ w = popup_w, h = ROW_H }, row9 },

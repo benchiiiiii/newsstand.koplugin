@@ -77,10 +77,6 @@ function ArticleItem:init()
     local s = self.art_settings
         or require("modules/data/config").getArticleSettings()
     local sz = s.card_font_size
-
-    -- Card frame height: feed_view already passes a shorter height when the
-    -- blurb is off, so just use it as-is.
-    local card_h = self.height
     local title_face   = self.article.read
         and Font:getFace("smallinfofont", sz + 1)
         or  Font:getFace("smallinfofontbold", sz + 1)
@@ -189,16 +185,13 @@ function ArticleItem:init()
     local gap_h = meta_widget and math.floor(PAD / 4) or math.floor(PAD / 2)
     local adj_snippet_h  = TEXT_COL_H - actual_title_h - gap_h - meta_h
 
-    local snippet_widget = nil
-    if s.blurb_enabled then
-        snippet_widget = TextBoxWidget:new{
-            text      = self.article.snippet,
-            face      = snippet_face,
-            width     = text_w,
-            height    = math.max(0, adj_snippet_h),
-            alignment = "left",
-        }
-    end
+    local snippet_widget = TextBoxWidget:new{
+        text      = self.article.snippet,
+        face      = snippet_face,
+        width     = text_w,
+        height    = math.max(0, adj_snippet_h),
+        alignment = "left",
+    }
 
     local text_column = VerticalGroup:new{ align = "left" }
     table.insert(text_column, title_widget)
@@ -209,9 +202,7 @@ function ArticleItem:init()
     else
         table.insert(text_column, VerticalSpan:new{ width = math.floor(PAD / 2) })
     end
-    if snippet_widget then
-        table.insert(text_column, snippet_widget)
-    end
+    table.insert(text_column, snippet_widget)
 
     -- ── Full row: thumbnail (if any) anchored top-left, text column beside it ─
     local row_content = HorizontalGroup:new{ align = "top" }
@@ -223,7 +214,7 @@ function ArticleItem:init()
 
     self[1] = FrameContainer:new{
         width     = self.width,
-        height    = card_h,
+        height    = self.height,
         padding   = PAD,
         margin    = 0,
         bordersize = 0,
@@ -250,5 +241,4 @@ return {
     ArticleItem = ArticleItem,
     ITEM_HEIGHT = ITEM_HEIGHT,
     PAD         = PAD,
-    SNIPPET_H   = SNIPPET_H,
 }

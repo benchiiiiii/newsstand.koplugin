@@ -108,12 +108,6 @@ function ReaderSettingsUI:init()
         face = VALUE_FACE,
     }
 
-    local article_settings = Config.getArticleSettings()
-    self.art_img_val = TextWidget:new{
-        text = article_settings.article_images_enabled and _("On") or _("Off"),
-        face = VALUE_FACE,
-    }
-
     -- ── Row builder (shared) ────────────────────────────────────────────────
     local function makeRow(label, val_widget, on_tap)
         return SR.makeRow(inner_w, label, val_widget, on_tap)
@@ -184,15 +178,6 @@ function ReaderSettingsUI:init()
         })
     end)
 
-    local row_art_img = makeRow(_("Article images"), self.art_img_val, function()
-        local article_settings = Config.getArticleSettings()
-        article_settings.article_images_enabled = not article_settings.article_images_enabled
-        Config.saveArticleSettings(article_settings)
-        self.art_img_val:setText(article_settings.article_images_enabled and _("On") or _("Off"))
-        self.rows_group:resetLayout()
-        UIManager:setDirty(self, function() return "ui", self.dimen end)
-    end)
-
     local function sep()
         return LineWidget:new{
             background = Blitbuffer.COLOR_LIGHT_GRAY,
@@ -208,12 +193,10 @@ function ReaderSettingsUI:init()
         CenterContainer:new{ dimen = Geom:new{ w = popup_w, h = ROW_H }, row_size },
         sep(),
         CenterContainer:new{ dimen = Geom:new{ w = popup_w, h = ROW_H }, row_spacing },
-        sep(),
-        CenterContainer:new{ dimen = Geom:new{ w = popup_w, h = ROW_H }, row_art_img },
     }
 
     -- ── Popup frame (height computed from content) ─────────────────────────────
-    local rows_content_h = ROW_H * 4 + Size.line.thin * 3
+    local rows_content_h = ROW_H * 3 + Size.line.thin * 2
     local popup_h        = title_bar_h + rows_content_h + 2 * Size.border.window
 
     local popup = FrameContainer:new{

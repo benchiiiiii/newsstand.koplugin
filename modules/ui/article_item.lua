@@ -78,11 +78,9 @@ function ArticleItem:init()
         or require("modules/data/config").getArticleSettings()
     local sz = s.card_font_size
 
-    -- Card frame height: drop the unused snippet space when the blurb is off.
+    -- Card frame height: feed_view already passes a shorter height when the
+    -- blurb is off, so just use it as-is.
     local card_h = self.height
-    if not s.blurb_enabled then
-        card_h = math.max(self.height - SNIPPET_H, TITLE_H + PAD * 2)
-    end
     local title_face   = self.article.read
         and Font:getFace("smallinfofont", sz + 1)
         or  Font:getFace("smallinfofontbold", sz + 1)

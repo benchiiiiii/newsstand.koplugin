@@ -1876,11 +1876,18 @@ function NewsstandUI:_populateItems(thumbnails_only)
     local remaining   = math.max(0, self.list_h - content_h)
 
     local gap_count   = math.max(1, page_count - 1)
-    -- Cap the inter-article gap so articles don't drift far apart on tall
-    -- screens; leftover space flows to the bottom spacer instead.  When the
-    -- blurb is hidden the cards are shorter, so pull articles closer together.
+    -- Inter-article gap.  When the blurb is on, distribute leftover space
+    -- between gaps (capped at max_gap).  When the blurb is off (compact
+    -- mode) use a fixed gap so every article is spaced the same regardless
+    -- of how many articles happen to be on the page; all extra space goes
+    -- to the bottom spacer instead.
     local max_gap     = Screen:scaleBySize(art_settings.blurb_enabled and 8 or 2)
-    local gap         = (page_count > 1) and math.min(math.floor(remaining / gap_count), max_gap) or 0
+    local gap
+    if art_settings.blurb_enabled then
+        gap = (page_count > 1) and math.min(math.floor(remaining / gap_count), max_gap) or 0
+    else
+        gap = (page_count > 1) and max_gap or 0
+    end
     local extra_px    = math.max(0, ((page_count > 1) and (remaining - gap * gap_count) or remaining) - top_gap)
     self.list_spacer.width = extra_px
 

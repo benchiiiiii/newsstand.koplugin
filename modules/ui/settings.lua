@@ -96,13 +96,6 @@ function SettingsUI:init()
     local row3 = makeRow(_("Thumbnail images"), self.thumb_val,
                          function() self:_toggleThumbnails() end)
 
-    self.art_img_val = TextWidget:new{
-        text = self.s.article_images_enabled and _("On") or _("Off"),
-        face = VALUE_FACE,
-    }
-    local row4 = makeRow(_("Article images"), self.art_img_val,
-                         function() self:_toggleArticleImages() end)
-
     self.card_font_val = TextWidget:new{
         text = tostring(self.s.card_font_size),
         face = VALUE_FACE,
@@ -155,7 +148,6 @@ function SettingsUI:init()
         CenterContainer:new{ dimen = Geom:new{ w = popup_w, h = ROW_H }, row1 },
         CenterContainer:new{ dimen = Geom:new{ w = popup_w, h = ROW_H }, row2 },
         CenterContainer:new{ dimen = Geom:new{ w = popup_w, h = ROW_H }, row3 },
-        CenterContainer:new{ dimen = Geom:new{ w = popup_w, h = ROW_H }, row4 },
         CenterContainer:new{ dimen = Geom:new{ w = popup_w, h = ROW_H }, row5 },
         CenterContainer:new{ dimen = Geom:new{ w = popup_w, h = ROW_H }, row6 },
         CenterContainer:new{ dimen = Geom:new{ w = popup_w, h = ROW_H }, row7 },
@@ -165,7 +157,7 @@ function SettingsUI:init()
     }
 
     -- ── Popup frame ───────────────────────────────────────────────────────────
-    local rows_content_h = ROW_H * 10
+    local rows_content_h = ROW_H * 9
     local popup_h        = title_bar_h + rows_content_h + 2 * Size.border.window
 
     local popup = FrameContainer:new{
@@ -262,14 +254,6 @@ function SettingsUI:_toggleThumbnails()
     self.s.thumbnails_enabled = not self.s.thumbnails_enabled
     Config.saveArticleSettings(self.s)
     self.thumb_val:setText(self.s.thumbnails_enabled and _("On") or _("Off"))
-    self.rows_group:resetLayout()
-    UIManager:setDirty(self, function() return "ui", self.dimen end)
-end
-
-function SettingsUI:_toggleArticleImages()
-    self.s.article_images_enabled = not self.s.article_images_enabled
-    Config.saveArticleSettings(self.s)
-    self.art_img_val:setText(self.s.article_images_enabled and _("On") or _("Off"))
     self.rows_group:resetLayout()
     UIManager:setDirty(self, function() return "ui", self.dimen end)
 end

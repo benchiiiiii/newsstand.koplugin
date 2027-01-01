@@ -186,6 +186,18 @@ function Config.clearLastFeedPage()
     settings():saveSetting("feed_view_page", nil):flush()
 end
 
+-- Last GitHub commit SHA seen during an update check.  Used to detect new
+-- commits on the configured update branch instead of comparing version numbers.
+function Config.getLastUpdateCommit()
+    local saved = settings():readSetting("last_update_commit")
+    if not saved then return nil end
+    return tostring(saved)
+end
+
+function Config.saveLastUpdateCommit(sha)
+    settings():saveSetting("last_update_commit", tostring(sha)):flush()
+end
+
 local DEFAULT_READER_SETTINGS = {
     font_file    = "",   -- "" = let MuPDF use its default serif
     font_size    = 21.0, -- pt (matches KOReader's default)

@@ -1324,7 +1324,8 @@ local function cachebust(url)
     return url .. "?t=" .. tostring(os.time())
 end
 
--- Check GitHub for the latest version and offer to auto-update if newer.
+-- Check GitHub for the latest commit on the configured update branch and
+-- offer to auto-update if a newer commit exists.
 function NewsstandUI:_checkForUpdate()
     local NetworkMgr = require("ui/network/manager")
     if not NetworkMgr:isConnected() then
@@ -1352,21 +1353,24 @@ function NewsstandUI:_checkForUpdate()
             socketutil.LARGE_TOTAL_TIMEOUT
         )
         local branch = Config.getArticleSettings().update_branch or "main"
+        -- GitHub API: latest commit on the branch
+        local url = "https://api.github.com/repos/benchiiiiii/newsstand.koplugin/commits/" .. branch
         local ok, code, _, status = https.request{
-            url  = cachebust(metaUrlFor(branch)),
+            url  = url,
             sink = ltn12.sink.table(sink),
         }
         socketutil:reset_timeout()
 
-        local remote_version = ""
+        local remote_commit = ""
         if ok and code == 200 then
             local body = table.concat(sink)
-            remote_version = body:match('version%s*=%s*"([^"]+)"') or ""
+            -- Extract the "sha" of the most recent commit (first array element)
+            remote_commit = body:match('"sha"%s*:%s*"([a-f0-9]+)"') or ""
         end
 
         local f = io.open(tmpfile, "w")
         if f then
-            f:write(remote_version)
+            f:write(remote_commit)
             f:close()
         end
     end)
@@ -1387,26 +1391,27 @@ function NewsstandUI:_checkForUpdate()
             UIManager:close(msg)
             self._update_check_pid = nil
             local f = io.open(tmpfile, "r")
-            local remote_version = f and f:read("*a") or ""
+            local remote_commit = f and f:read("*a") or ""
             if f then f:close() end
             os.remove(tmpfile)
             self._update_check_tmpfile = nil
 
-            if remote_version and remote_version ~= "" and remote_version ~= LOCAL_VERSION then
+            local local_commit = Config.getLastUpdateCommit()
+
+            if remote_commit and remote_commit ~= "" and remote_commit ~= local_commit then
                 local ConfirmBox = require("ui/widget/confirmbox")
                 local dialog
-                local auto_armed = true
                 local function proceed()
-                    auto_armed = false
                     UIManager:close(dialog)
-                    self:_performUpdate()
+                    self:_performUpdate(remote_commit)
                 end
                 local function dismiss()
-                    auto_armed = false
                     UIManager:close(dialog)
                 end
+                local short_local  = (local_commit  and local_commit  ~= "") and local_commit:sub(1, 8)  or "unknown"
+                local short_remote = (remote_commit and remote_commit ~= "") and remote_commit:sub(1, 8) or "unknown"
                 dialog = ConfirmBox:new{
-                    text = T(_("UPDATE AVAILABLE\n\nCurrent version: v%1\nUpdated version: v%2"), LOCAL_VERSION, remote_version),
+                    text = T(_("UPDATE AVAILABLE\n\nCurrent commit: %1\nUpdated commit: %2"), short_local, short_remote),
                     ok_text = _("Proceed"),
                     ok_callback = proceed,
                     cancel_text = _("Dismiss"),
@@ -1415,7 +1420,7 @@ function NewsstandUI:_checkForUpdate()
                 UIManager:show(dialog)
             else
                 UIManager:show(Notification:new{
-                    text = T(_("Newsstand is up to date (v%1)"), LOCAL_VERSION),
+                    text = T(_("Newsstand is up to date (commit %1)"), (remote_commit and remote_commit ~= "") and remote_commit:sub(1, 8) or "unknown"),
                 })
             end
             return
@@ -1426,7 +1431,7 @@ function NewsstandUI:_checkForUpdate()
 end
 
 -- Download the latest plugin files from GitHub and install them locally.
-function NewsstandUI:_performUpdate()
+function NewsstandUI:_performUpdate(commit_sha)
     -- Determine plugin root directory from this file's location.
     local info = debug.getinfo(1, "S")
     local plugin_dir = ""
@@ -1508,6 +1513,8 @@ function NewsstandUI:_performUpdate()
             self._update_check_tmpfile = nil
 
             if ok then
+                -- Remember the new commit so we don't re-prompt next open.
+                if commit_sha then Config.saveLastUpdateCommit(commit_sha) end
                 -- Close the plugin UI so the new files take effect on next open.
                 UIManager:close(self)
                 -- Flush filesystem buffers so the newly written plugin files

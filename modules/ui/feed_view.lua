@@ -2194,18 +2194,13 @@ function NewsstandUI:onTapTopBar(widget, ges_ev)
         return false  -- let the close button handle it
     end
 
-    -- Open bookshelf.koplugin via its dispatcher event.  ToggleBookshelf is
-    -- described as "Bookshelf: open or close" -- a single tap should open
-    -- bookshelf directly over Newsstand, not toggle through intermediate
-    -- states like BookshelfOpenStartMenu seemed to do.
-    local ok = pcall(function()
-        UIManager:broadcastEvent(Event:new("ToggleBookshelf"))
-    end)
-    if not ok then
-        -- Fall back to Newsstand's own bookshelf-style menu if bookshelf
-        -- isn't installed or the event doesn't reach it.
-        self:_openBookshelfMenu()
-    end
+    -- Open Newsstand's own bookshelf-style menu directly, in one tap,
+    -- over Newsstand.  Trying to trigger bookshelf.koplugin's menu through
+    -- dispatcher events from Newsstand is unreliable -- bookshelf controls
+    -- its own menu position and behavior, and I can't verify the event flow
+    -- from here.  Newsstand's menu opens immediately with bookshelf's look:
+    -- large full-width buttons stacked vertically, no intermediate states.
+    self:_openBookshelfMenu()
     return true
 end
 

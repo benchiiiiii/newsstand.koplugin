@@ -269,7 +269,11 @@ self.fetch_status = TextWidget:new{
     local art_settings  = Config.getArticleSettings()
     local item_h        = art_settings.blurb_enabled and ITEM_HEIGHT
                           or (ITEM_HEIGHT - SNIPPET_H)
-    self.items_per_page = math.max(1, math.floor(self.list_h / item_h))
+    local sep_h         = Size.line.thin
+    local compact_gap   = art_settings.blurb_enabled and 0 or Screen:scaleBySize(2)
+    -- Account for separators + fixed compact gap so items never overflow
+    -- list_h (which would push the footer off screen).
+    self.items_per_page = math.max(1, math.floor((self.list_h + sep_h) / (item_h + sep_h + compact_gap)))
     self.item_width     = screen_w
 
     -- Spacer height is recalculated on every page turn in _populateItems() so
@@ -1384,6 +1388,7 @@ function NewsstandUI:_checkForUpdate()
             os.remove(tmpfile)
             self._update_check_tmpfile = nil
 
+            local branch_label = (branch == "develop") and "develop" or "main"
             if remote_version and remote_version ~= "" and remote_version ~= LOCAL_VERSION then
                 local ConfirmBox = require("ui/widget/confirmbox")
                 local dialog
@@ -1398,7 +1403,7 @@ function NewsstandUI:_checkForUpdate()
                     UIManager:close(dialog)
                 end
                 dialog = ConfirmBox:new{
-                    text = T(_("UPDATE AVAILABLE\n\nCurrent version: v%1\nUpdated version: v%2"), LOCAL_VERSION, remote_version),
+                    text = T(_("UPDATE AVAILABLE (branch: %1)\n\nCurrent version: v%2\nUpdated version: v%3"), branch_label, LOCAL_VERSION, remote_version),
                     ok_text = _("Proceed"),
                     ok_callback = proceed,
                     cancel_text = _("Dismiss"),
@@ -1407,7 +1412,7 @@ function NewsstandUI:_checkForUpdate()
                 UIManager:show(dialog)
             else
                 UIManager:show(Notification:new{
-                    text = T(_("Newsstand is up to date (v%1)"), LOCAL_VERSION),
+                    text = T(_("Newsstand is up to date on %1 (v%2)"), branch_label, LOCAL_VERSION),
                 })
             end
             return
@@ -1853,7 +1858,11 @@ function NewsstandUI:_populateItems(thumbnails_only)
     local art_settings = require("modules/data/config").getArticleSettings()
     local item_h       = art_settings.blurb_enabled and ITEM_HEIGHT
                          or (ITEM_HEIGHT - SNIPPET_H)
-    self.items_per_page = math.max(1, math.floor(self.list_h / item_h))
+    local sep_h        = Size.line.thin
+    local compact_gap  = art_settings.blurb_enabled and 0 or Screen:scaleBySize(2)
+    -- Account for separators + fixed compact gap so items never overflow
+    -- list_h (which would push the footer off screen).
+    self.items_per_page = math.max(1, math.floor((self.list_h + sep_h) / (item_h + sep_h + compact_gap)))
 
     self.pages     = math.max(1, math.ceil(total / self.items_per_page))
     self.show_page = math.min(self.show_page, self.pages)
@@ -1870,7 +1879,6 @@ function NewsstandUI:_populateItems(thumbnails_only)
     local start_idx   = (self.show_page - 1) * self.items_per_page + 1
     local end_idx     = math.min(start_idx + self.items_per_page - 1, total)
     local page_count  = end_idx - start_idx + 1
-    local sep_h       = Size.line.thin
     local content_h   = page_count * item_h
                       + math.max(0, page_count - 1) * sep_h
     local remaining   = math.max(0, self.list_h - content_h)

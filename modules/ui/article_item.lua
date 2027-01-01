@@ -144,7 +144,7 @@ function ArticleItem:init()
         and (self.width - THUMB_W - PAD * 3)   -- thumb + left/mid/right gaps
         or  (self.width - PAD * 2)              -- just left/right padding
 
-    -- Meta line: "Source · Author · Date" in small font above the title
+    -- Meta line: "Source | Author | Date" in small font above the title
     local meta_parts = {}
     if self.article.source and self.article.source ~= "" then
         table.insert(meta_parts, self.article.source)
@@ -159,7 +159,7 @@ function ArticleItem:init()
     local meta_h      = 0
     if #meta_parts > 0 then
         meta_widget = TextWidget:new{
-            text      = table.concat(meta_parts, " · "),
+            text      = table.concat(meta_parts, " | "),
             face      = meta_face,
             max_width = text_w,
         }

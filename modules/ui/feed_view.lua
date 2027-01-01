@@ -2225,30 +2225,70 @@ function NewsstandUI:onTapTopBar(widget, ges_ev)
     local ok, err = pcall(function()
         local ok_fm, FM = pcall(require, "apps/filemanager/filemanager")
         local fm = ok_fm and FM and FM.instance
-        if fm and fm.menu then
-            if type(fm.menu.setUpdateItemTable) == "function" then
-                pcall(fm.menu.setUpdateItemTable, fm.menu)
+        if not fm then return false end
+
+        local zone_lists = { fm._ordered_touch_zones }
+        for _i, child in ipairs(fm) do
+            if child ~= fm.file_chooser
+               and type(child) == "table"
+               and type(child._ordered_touch_zones) == "table" then
+                zone_lists[#zone_lists + 1] = child._ordered_touch_zones
             end
-            local newsstand_widget = self
-            local orig_close = fm.menu.onCloseAllMenus
-            fm.menu.onCloseAllMenus = function(_self_menu)
-                UIManager:setDirty("all", "full")
-                UIManager:forceRePaint()
-                UIManager:scheduleIn(0.2, function()
-                    UIManager:setDirty(newsstand_widget, "full")
-                    UIManager:forceRePaint()
-                end)
-                if orig_close then orig_close(_self_menu) end
-                return true
-            end
-            UIManager:nextTick(function()
-                UIManager:show(fm.menu, "full")
-            end)
         end
+
+        for _i, zones in ipairs(zone_lists) do
+            for _j, tzone in ipairs(zones) do
+                local id = tzone.def and tzone.def.id
+                if id and type(id) == "string" and id:find("^filemanager_")
+                   and tzone.gs_range and tzone.gs_range:match(ges_ev)
+                   and tzone.handler then
+                    local ok_zone, consumed = pcall(tzone.handler, tzone, ges_ev)
+                    if ok_zone and consumed then return true end
+                end
+            end
+        end
+
+        -- Try FM's own handleEvent pipeline (bookshelf's internal method):
+        -- passes a full KOReader event through FM's event handling, which
+        -- properly manages the widget stack for the menu.
+        local ok_ev, consumed = pcall(fm.handleEvent, fm, Event:new("onGesture", ges_ev))
+        if ok_ev and consumed then return true end
+
+        -- Fall back to FileManager's own menu-open method.
+        if type(fm.onMenuTap) == "function" then
+            fm:onMenuTap()
+            return true
+        end
+        if fm.menu then
+            UIManager:show(fm.menu, "full")
+            return true
+        end
+        return false
     end)
     if not ok then
         logger.warn("Newsstand: failed to open KOReader menu: %s", tostring(err))
     end
+
+    -- Repaint Newsstand when KOReader's menu closes so input keeps working.
+    -- Hook onCloseAllMenus (fires on menu close) plus a poll backup.
+    local ok_fm, FM = pcall(require, "apps/filemanager/filemanager")
+    local fm = ok_fm and FM and FM.instance
+    if fm and fm.menu then
+        local orig_close = fm.menu.onCloseAllMenus
+        fm.menu.onCloseAllMenus = function(_self_menu)
+            UIManager:setDirty("all", "full")
+            UIManager:forceRePaint()
+            UIManager:scheduleIn(0.2, function()
+                if not UIManager:isWidgetShown(fm.menu) then
+                    UIManager:setDirty("all", "full")
+                    UIManager:forceRePaint()
+                end
+            end)
+            if orig_close then orig_close(_self_menu) end
+            return true
+        end
+    end
+
     return true
 end
 

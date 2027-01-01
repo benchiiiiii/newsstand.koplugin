@@ -364,11 +364,24 @@ function NewsstandUI:_restoreLastRead()
         article_index = idx,
         start_page    = last.page,
         on_close = function()
+            -- Restore parent article position if coming from a linked article
+            if _PARENT_ARTICLE_LINK and _PARENT_ARTICLE_PAGE then
+                for i, art in ipairs(self.articles) do
+                    if art.link == _PARENT_ARTICLE_LINK then
+                        -- Parent article found; save state and repopulate
+                        -- showing the parent article at the saved page
+                        Cache.saveArticles(self.articles)
+                        self:_populateItems()
+                        -- The feed view now displays the parent article
+                        -- The reader can be reopened at this article's position
+                        _PARENT_ARTICLE_LINK = nil
+                        _PARENT_ARTICLE_PAGE = nil
+                        return
+                    end
+                end
+            end
             Cache.saveArticles(self.articles)
             self:_populateItems()
-        end,
-        on_exit = function()
-            self:onClose()
         end,
     }
 end
@@ -1888,6 +1901,20 @@ function NewsstandUI:_populateItems(thumbnails_only)
                     articles      = articles,
                     article_index = i,
                     on_close      = function()
+                        -- Restore parent article position if coming from a linked article
+                        if _PARENT_ARTICLE_LINK and _PARENT_ARTICLE_PAGE then
+                            for i, art in ipairs(self.articles) do
+                                if art.link == _PARENT_ARTICLE_LINK then
+                                    -- Parent article found; save state and repopulate
+                                    -- showing the parent article at the saved page
+                                    Cache.saveArticles(self.articles)
+                                    self:_populateItems()
+                                    _PARENT_ARTICLE_LINK = nil
+                                    _PARENT_ARTICLE_PAGE = nil
+                                    return
+                                end
+                            end
+                        end
                         -- Merge any articles that exist only in the filtered
                         -- list (e.g. linked articles added via _openLink) into
                         -- the master list so they persist to disk. Without this,

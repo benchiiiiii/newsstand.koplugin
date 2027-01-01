@@ -1405,7 +1405,9 @@ function NewsstandUI:_checkForUpdate()
 
             local remote_version, remote_commit = data:match("([^|]*)|(.*)")
 
-            if remote_version and remote_version ~= "" and remote_version ~= LOCAL_VERSION then
+            local version_changed = remote_version and remote_version ~= "" and remote_version ~= LOCAL_VERSION
+            local commit_changed  = remote_commit  and remote_commit  ~= "" and remote_commit  ~= LOCAL_COMMIT
+            if version_changed or commit_changed then
                 local ConfirmBox = require("ui/widget/confirmbox")
                 local dialog
                 local function proceed()

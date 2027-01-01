@@ -2150,14 +2150,35 @@ function NewsstandUI:onTapTopBar(widget, ges_ev)
         return false  -- let the close button handle it
     end
 
-    -- Show KOReader's main menu.
-    local ok, err = pcall(function()
-        UIManager:showMainMenu()
-    end)
-    if not ok then
-        UIManager:show(Notification:new{
-            text = _("Could not open main menu"),
-        })
+    -- Show KOReader's main menu.  The exact API varies across KOReader builds,
+    -- so try several approaches before falling back to Newsstand's own menu.
+    local opened = false
+
+    -- Method 1: UIManager:showMainMenu()
+    if UIManager.showMainMenu then
+        local ok = pcall(function() UIManager:showMainMenu() end)
+        if ok then opened = true end
+    end
+
+    -- Method 2: Broadcast a ShowMainMenu event
+    if not opened then
+        local ok = pcall(function()
+            UIManager:broadcastEvent(Event:new("ShowMainMenu"))
+        end)
+        if ok then opened = true end
+    end
+
+    -- Method 3: Broadcast a generic Menu event
+    if not opened then
+        local ok = pcall(function()
+            UIManager:broadcastEvent(Event:new("Menu"))
+        end)
+        if ok then opened = true end
+    end
+
+    if not opened then
+        -- Fall back to Newsstand's own menu so the tap isn't dead.
+        self:_openMenu()
     end
     return true
 end

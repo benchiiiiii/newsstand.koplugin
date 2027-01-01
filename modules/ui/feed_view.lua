@@ -2191,9 +2191,12 @@ function NewsstandUI:onSwipeRightEdge(_, ges_ev)
     return false
 end
 
--- Tap on the top bar: show KOReader's main menu (like tapping the top of the
--- screen in a book reader).  Existing clickable areas (hamburger menu on the
--- left, close button on the right) are excluded so they keep their own behavior.
+-- Tap on the top bar: open KOReader's main menu (the "top shelf" menu that
+-- appears when tapping the top of the screen in a book reader).  Bookshelf
+-- registers its entries (Open Bookshelf, Settings, About, etc.) there via
+-- addToMainMenu, so this shows bookshelf's options exactly as they appear
+-- in bookshelf.  Existing clickable areas (hamburger menu on the left,
+-- close button on the right) are excluded so they keep their own behavior.
 function NewsstandUI:onTapTopBar(widget, ges_ev)
     local pos = ges_ev.pos
     if not pos then return false end
@@ -2211,13 +2214,42 @@ function NewsstandUI:onTapTopBar(widget, ges_ev)
         return false  -- let the close button handle it
     end
 
-    -- Open Newsstand's own bookshelf-style menu directly, in one tap,
-    -- over Newsstand.  Trying to trigger bookshelf.koplugin's menu through
-    -- dispatcher events from Newsstand is unreliable -- bookshelf controls
-    -- its own menu position and behavior, and I can't verify the event flow
-    -- from here.  Newsstand's menu opens immediately with bookshelf's look:
-    -- large full-width buttons stacked vertically, no intermediate states.
-    self:_openBookshelfMenu()
+    -- Try to open KOReader's main menu through the FileManager or ReaderUI
+    -- instance.  Bookshelf's entries are registered on this menu, so showing
+    -- it gives the user bookshelf's actual menu.
+    local opened = false
+    local ok, err = pcall(function()
+        -- Try FileManager context first (Newsstand usually runs over FileManager)
+        local ok_fm, FM = pcall(require, "apps/filemanager/filemanager")
+        local fm = ok_fm and FM and FM.instance
+        if fm and fm.menu then
+            if type(fm.menu.setUpdateItemTable) == "function" then
+                pcall(fm.menu.setUpdateItemTable, fm.menu)
+            end
+            UIManager:show(fm.menu)
+            opened = true
+            return
+        end
+        -- Try ReaderUI context (if a book is open)
+        local ok_rui, RUI = pcall(require, "apps/reader/readerui")
+        local rui = ok_rui and RUI and RUI.instance
+        if rui and rui.menu then
+            if type(rui.menu.setUpdateItemTable) == "function" then
+                pcall(rui.menu.setUpdateItemTable, rui.menu)
+            end
+            UIManager:show(rui.menu)
+            opened = true
+            return
+        end
+    end)
+    if not ok then
+        logger.warn("Newsstand: failed to open KOReader main menu: %s", tostring(err))
+    end
+
+    if not opened then
+        -- Fall back to Newsstand's own bookshelf-style menu
+        self:_openBookshelfMenu()
+    end
     return true
 end
 

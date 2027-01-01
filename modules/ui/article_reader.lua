@@ -80,6 +80,13 @@ local function readingTime(text)
     return "~" .. mins .. " min read"
 end
 
+-- Percent-encode a string for use in a URL query value.
+local function urlEncode(s)
+    return (s:gsub("([^%w%.%-_~])", function(c)
+        return string.format("%%%02X", c:byte())
+    end))
+end
+
 -- Remove the first <h1/h2/h3> from html whose plain text matches title.
 -- Feeds often include the article title as the first heading in the body,
 -- which is redundant now that we inject our own <h1>.
@@ -1062,6 +1069,11 @@ function ArticleReader:_showTextMenu(text)
                 { text = Icons.WIKIPEDIA .. "  " .. _("Wikipedia"), callback = function()
                     UIManager:close(dialog)
                     self:_lookupWikipedia(text)
+                end },
+                { text = Icons.SEARCH .. "  " .. _("Search in Google"), callback = function()
+                    UIManager:close(dialog)
+                    local url = "https://www.google.com/search?q=" .. urlEncode(text)
+                    Device:openUrl(url)
                 end },
             },
         },

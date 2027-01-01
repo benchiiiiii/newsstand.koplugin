@@ -1329,8 +1329,9 @@ local function cachebust(url)
     return url .. "?t=" .. tostring(os.time())
 end
 
--- Check GitHub for the latest commit on the configured update branch and
--- offer to auto-update if a newer commit exists.
+-- Check GitHub for the latest version on the configured update branch and
+-- offer to auto-update if a newer version exists.  Fetches remote _meta.lua
+-- to read both the version string and the commit SHA.
 function NewsstandUI:_checkForUpdate()
     local NetworkMgr = require("ui/network/manager")
     if not NetworkMgr:isConnected() then
@@ -1358,24 +1359,25 @@ function NewsstandUI:_checkForUpdate()
             socketutil.LARGE_TOTAL_TIMEOUT
         )
         local branch = Config.getArticleSettings().update_branch or "main"
-        -- GitHub API: latest commit on the branch
-        local url = "https://api.github.com/repos/benchiiiiii/newsstand.koplugin/commits/" .. branch
+        -- Fetch remote _meta.lua to read both version and commit
+        local url = cachebust(rawBaseFor(branch) .. "_meta.lua")
         local ok, code, _, status = https.request{
             url  = url,
             sink = ltn12.sink.table(sink),
         }
         socketutil:reset_timeout()
 
+        local remote_version = ""
         local remote_commit = ""
         if ok and code == 200 then
             local body = table.concat(sink)
-            -- Extract the "sha" of the most recent commit (first array element)
-            remote_commit = body:match('"sha"%s*:%s*"([a-f0-9]+)"') or ""
+            remote_version = body:match('version%s*=%s*"([^"]+)"') or ""
+            remote_commit  = body:match('commit%s*=%s*"([^"]+)"')  or ""
         end
 
         local f = io.open(tmpfile, "w")
         if f then
-            f:write(remote_commit)
+            f:write(remote_version .. "|" .. remote_commit)
             f:close()
         end
     end)
@@ -1396,27 +1398,27 @@ function NewsstandUI:_checkForUpdate()
             UIManager:close(msg)
             self._update_check_pid = nil
             local f = io.open(tmpfile, "r")
-            local remote_commit = f and f:read("*a") or ""
+            local data = f and f:read("*a") or ""
             if f then f:close() end
             os.remove(tmpfile)
             self._update_check_tmpfile = nil
 
-            local local_commit = LOCAL_COMMIT
+            local remote_version, remote_commit = data:match("([^|]*)|(.*)")
 
-            if remote_commit and remote_commit ~= "" and remote_commit ~= local_commit then
+            if remote_version and remote_version ~= "" and remote_version ~= LOCAL_VERSION then
                 local ConfirmBox = require("ui/widget/confirmbox")
                 local dialog
                 local function proceed()
                     UIManager:close(dialog)
-                    self:_performUpdate(remote_commit)
+                    self:_performUpdate()
                 end
                 local function dismiss()
                     UIManager:close(dialog)
                 end
-                local short_local  = (local_commit  and local_commit  ~= "") and local_commit:sub(1, 8)  or "unknown"
-                local short_remote = (remote_commit and remote_commit ~= "") and remote_commit:sub(1, 8) or "unknown"
+                local short_local  = LOCAL_COMMIT  and LOCAL_COMMIT:sub(1, 8)  or "unknown"
+                local short_remote = remote_commit and remote_commit:sub(1, 8) or "unknown"
                 dialog = ConfirmBox:new{
-                    text = T(_("UPDATE AVAILABLE\n\nCurrent commit: %1\nUpdated commit: %2"), short_local, short_remote),
+                    text = T(_("UPDATE AVAILABLE\nCurrent version: %1 (%2)\nUpdated version: %3 (%4)"), LOCAL_VERSION, short_local, remote_version, short_remote),
                     ok_text = _("Proceed"),
                     ok_callback = proceed,
                     cancel_text = _("Dismiss"),
@@ -1425,7 +1427,7 @@ function NewsstandUI:_checkForUpdate()
                 UIManager:show(dialog)
             else
                 UIManager:show(Notification:new{
-                    text = T(_("Newsstand is up to date (commit %1)"), (remote_commit and remote_commit ~= "") and remote_commit:sub(1, 8) or "unknown"),
+                    text = T(_("Newsstand is up to date (v%1)"), LOCAL_VERSION),
                 })
             end
             return

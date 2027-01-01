@@ -80,6 +80,7 @@ function ReaderSettingsUI:init()
     }
 
     self.s = Config.getReaderSettings()
+    self.article_s = Config.getArticleSettings()
 
     local popup_w = math.floor(screen_w * 0.9)
     local inner_w = popup_w - PAD * 2
@@ -180,14 +181,15 @@ function ReaderSettingsUI:init()
 
     -- Article images toggle row: displays "On" / "Off", taps to toggle
     local function row_images_tap()
-        local settings = Config.getArticleSettings()
-        settings.article_images_enabled = not settings.article_images_enabled
-        Config.saveArticleSettings(settings)
-        row_images_val:setText(settings.article_images_enabled and "On" or "Off")
+        self.article_s.article_images_enabled = not self.article_s.article_images_enabled
+        Config.saveArticleSettings(self.article_s)
+        row_images_val:setText(self.article_s.article_images_enabled and "On" or "Off")
+        self.rows_group:resetLayout()
+        UIManager:setDirty(self, function() return "ui", self.dimen end)
         if self.on_change then self.on_change(Config.getReaderSettings()) end
     end
     local row_images_val = TextWidget:new{
-        text = Config.getArticleSettings().article_images_enabled and "On" or "Off",
+        text = self.article_s.article_images_enabled and "On" or "Off",
         face = VALUE_FACE,
     }
     local row_images = makeRow(_("Article images"), row_images_val, row_images_tap)

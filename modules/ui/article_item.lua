@@ -170,15 +170,15 @@ function ArticleItem:init()
         meta_h = meta_widget:getSize().h + math.floor(PAD / 4)
     end
 
-    -- TITLE_H is the ceiling — long titles are capped at 2 lines.
-    -- height_adjust removed so title height is consistent (always TITLE_H)
-    -- whether the title wraps to one or two lines; spacing below adapts accordingly.
+    -- height_adjust = true snaps the widget height DOWN to the actual number of
+    -- rendered lines, so a one-line title doesn't leave a blank second-line gap.
+    -- TITLE_H is still the ceiling — long titles are capped at 2 lines.
     local title_widget = TextBoxWidget:new{
         text          = self.article.title,
         face          = title_face,
         width         = text_w,
         height        = TITLE_H,
-        -- height_adjust = true,
+        height_adjust = true,
         alignment     = "left",
     }
 

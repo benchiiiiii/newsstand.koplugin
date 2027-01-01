@@ -270,11 +270,12 @@ self.fetch_status = TextWidget:new{
     local item_h        = art_settings.blurb_enabled and ITEM_HEIGHT
                           or (ITEM_HEIGHT - SNIPPET_H)
     local sep_h         = Size.line.thin
-    local compact_gap   = art_settings.blurb_enabled and 0
-                          or math.max(2, Screen:scaleBySize(2))
-    -- Account for separators + fixed compact gap so items never overflow
+    -- 15px gap between status bar and first article; included in list_h budget
+    local top_gap       = Screen:scaleBySize(15)
+    local compact_gap   = art_settings.blurb_enabled and 0 or 2
+    -- Account for separators + compact gap + top_gap so items never overflow
     -- list_h (which would push the footer off screen).
-    self.items_per_page = math.max(1, math.floor((self.list_h + sep_h) / (item_h + sep_h + compact_gap)))
+    self.items_per_page = math.max(1, math.floor((self.list_h - top_gap + sep_h) / (item_h + sep_h + compact_gap)))
     self.item_width     = screen_w
 
     -- Spacer height is recalculated on every page turn in _populateItems() so
@@ -1860,11 +1861,11 @@ function NewsstandUI:_populateItems(thumbnails_only)
     local item_h       = art_settings.blurb_enabled and ITEM_HEIGHT
                          or (ITEM_HEIGHT - SNIPPET_H)
     local sep_h        = Size.line.thin
-    local compact_gap  = art_settings.blurb_enabled and 0
-                         or math.max(2, Screen:scaleBySize(2))
-    -- Account for separators + fixed compact gap so items never overflow
-    -- list_h (which would push the footer off screen).
-    self.items_per_page = math.max(1, math.floor((self.list_h + sep_h) / (item_h + sep_h + compact_gap)))
+    local top_gap      = Screen:scaleBySize(15)
+    local compact_gap  = art_settings.blurb_enabled and 0 or 2
+    -- Account for separators + compact gap + top_gap so items never overflow
+    -- the available list height.
+    self.items_per_page = math.max(1, math.floor((self.list_h - top_gap + sep_h) / (item_h + sep_h + compact_gap)))
 
     self.pages     = math.max(1, math.ceil(total / self.items_per_page))
     self.show_page = math.min(self.show_page, self.pages)
@@ -1873,9 +1874,7 @@ function NewsstandUI:_populateItems(thumbnails_only)
     self.article_list:clear()
     self.article_list:resetLayout()
 
-    -- Gap below the status bar so the first article isn't accidentally
-    -- tapped when aiming for the hamburger menu (top-left of status bar).
-    local top_gap = Screen:scaleBySize(15)
+    -- 15px gap between status bar and first article
     table.insert(self.article_list, VerticalSpan:new{ width = top_gap })
 
     local start_idx   = (self.show_page - 1) * self.items_per_page + 1
@@ -1883,20 +1882,17 @@ function NewsstandUI:_populateItems(thumbnails_only)
     local page_count  = end_idx - start_idx + 1
     local content_h   = page_count * item_h
                       + math.max(0, page_count - 1) * sep_h
-    local remaining   = math.max(0, self.list_h - content_h)
+    -- Remaining height after articles + separator lines, minus top_gap already
+    -- consumed at the top of the article list.
+    local remaining   = math.max(0, self.list_h - top_gap - content_h)
 
     local gap_count   = math.max(1, page_count - 1)
     -- Inter-article gap.  When the blurb is on, distribute leftover space
     -- between gaps (capped at max_gap).  When the blurb is off (compact
-    -- mode) use a fixed gap so every article is spaced the same regardless
+    -- mode) use a fixed 2px gap so every article is spaced the same regardless
     -- of how many articles happen to be on the page; all extra space goes
     -- to the bottom spacer instead.
-    local max_gap     = Screen:scaleBySize(art_settings.blurb_enabled and 8 or 2)
-    -- Compact mode needs a minimum visible gap so the separator line never
-    -- touches a card on low-DPI screens where scaleBySize(2) could return 0 or 1.
-    if not art_settings.blurb_enabled then
-        max_gap = math.max(2, max_gap)
-    end
+    local max_gap     = art_settings.blurb_enabled and 8 or 2
     local gap
     if art_settings.blurb_enabled then
         gap = (page_count > 1) and math.min(math.floor(remaining / gap_count), max_gap) or 0

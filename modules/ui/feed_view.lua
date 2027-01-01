@@ -2216,73 +2216,13 @@ function NewsstandUI:onTapTopBar(widget, ges_ev)
 
     -- Open KOReader's main menu (the "top shelf" menu).  Bookshelf registers its
     -- entries (Open Bookshelf, Settings, About, etc.) on this menu via
-    -- addToMainMenu, so it shows bookshelf's actual options.  Shows FileManager's
-    -- own fm.menu widget — the same one KOReader opens when you tap the top bar
-    -- in a book reader — then repaints Newsstand when it closes so input keeps
-    -- working.
-    local opened = false
-    local ok, err = pcall(function()
-        -- Try FileManager context first (Newsstand usually runs over FileManager)
-        local ok_fm, FM = pcall(require, "apps/filemanager/filemanager")
-        local fm = ok_fm and FM and FM.instance
-        if fm and fm.menu then
-            if type(fm.menu.setUpdateItemTable) == "function" then
-                pcall(fm.menu.setUpdateItemTable, fm.menu)
-            end
-            -- Repaint Newsstand once KOReader's menu closes, so the hamburger,
-            -- close button, and article taps work again. onCloseAllMenus may
-            -- fire before the menu leaves the stack, so also poll as backup.
-            local orig_close = fm.menu.onCloseAllMenus
-            fm.menu.onCloseAllMenus = function(_self_menu)
-                UIManager:setDirty("all", "full")
-                UIManager:forceRePaint()
-                UIManager:scheduleIn(0.5, function()
-                    if not UIManager:isWidgetShown(fm.menu) then
-                        UIManager:setDirty("all", "full")
-                        UIManager:forceRePaint()
-                    end
-                end)
-                if orig_close then orig_close(_self_menu) end
-                return true
-            end
-            UIManager:show(fm.menu, "full")
-            opened = true
-        end
-        -- Try ReaderUI context (if a book is open)
-        if not opened then
-            local ok_rui, RUI = pcall(require, "apps/reader/readerui")
-            local rui = ok_rui and RUI and RUI.instance
-            if rui and rui.menu then
-                if type(rui.menu.setUpdateItemTable) == "function" then
-                    pcall(rui.menu.setUpdateItemTable, rui.menu)
-                end
-                local orig_close = rui.menu.onCloseAllMenus
-                rui.menu.onCloseAllMenus = function(_self_menu)
-                    UIManager:setDirty("all", "full")
-                    UIManager:forceRePaint()
-                    UIManager:scheduleIn(0.5, function()
-                        if not UIManager:isWidgetShown(rui.menu) then
-                            UIManager:setDirty("all", "full")
-                            UIManager:forceRePaint()
-                        end
-                    end)
-                    if orig_close then orig_close(_self_menu) end
-                    return true
-                end
-                UIManager:show(rui.menu, "full")
-                opened = true
-            end
-        end
-    end)
-    if not ok then
-        logger.warn("Newsstand: failed to open KOReader main menu: %s", tostring(err))
-    end
-
-    if not opened then
-        -- Fall back to Newsstand's own bookshelf-style menu
-        self:_openBookshelfMenu()
-    end
-    return true
+    -- addToMainMenu.  Instead of trying to reuse FileManager's fm.menu widget
+    -- (which captures all input and blocks Newsstand when shown standalone),
+    -- let the tap fall through to FileManager's natural top-bar handler — the
+    -- same handler KOReader uses to open its main menu when you tap the top
+    -- of the screen in a book reader.
+    -- Return false so the event propagates down to FileManager underneath.
+    return false
 end
 
 -- Adjust frontlight brightness by delta (positive = brighter).

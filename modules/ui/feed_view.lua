@@ -2216,59 +2216,62 @@ function NewsstandUI:onTapTopBar(widget, ges_ev)
 
     -- Open KOReader's main menu (the "top shelf" menu).  Bookshelf registers its
     -- entries (Open Bookshelf, Settings, About, etc.) on this menu via
-    -- addToMainMenu, so it shows bookshelf's actual options.  Instead of
-    -- reusing FileManager's fm.menu widget (which captures all input and
-    -- never releases control back to Newsstand), probe its item_table and
-    -- build Newsstand's own full-screen Menu widget so Newsstand fully
-    -- controls the lifecycle — single tap to open, clean close, input works
-    -- normally afterwards.
-    local Screen = require("device").screen
-    local sw, sh = Screen:getWidth(), Screen:getHeight()
-
+    -- addToMainMenu, so it shows bookshelf's actual options.  Shows FileManager's
+    -- own fm.menu widget — the same one KOReader opens when you tap the top bar
+    -- in a book reader — then repaints Newsstand when it closes so input keeps
+    -- working.
     local opened = false
     local ok, err = pcall(function()
         -- Try FileManager context first (Newsstand usually runs over FileManager)
         local ok_fm, FM = pcall(require, "apps/filemanager/filemanager")
         local fm = ok_fm and FM and FM.instance
-        local items = nil
-        if fm then
-            local fm_menu = fm.menu
-            if type(fm_menu.setUpdateItemTable) == "function" then
-                pcall(fm_menu.setUpdateItemTable, fm_menu)
+        if fm and fm.menu then
+            if type(fm.menu.setUpdateItemTable) == "function" then
+                pcall(fm.menu.setUpdateItemTable, fm.menu)
             end
-            if fm_menu and fm_menu.item_table and type(fm_menu.item_table) == "table" then
-                items = fm_menu.item_table
-                opened = true
+            -- Repaint Newsstand once KOReader's menu closes, so the hamburger,
+            -- close button, and article taps work again. onCloseAllMenus may
+            -- fire before the menu leaves the stack, so also poll as backup.
+            local orig_close = fm.menu.onCloseAllMenus
+            fm.menu.onCloseAllMenus = function(_self_menu)
+                UIManager:setDirty("all", "full")
+                UIManager:forceRePaint()
+                UIManager:scheduleIn(0.5, function()
+                    if not UIManager:isWidgetShown(fm.menu) then
+                        UIManager:setDirty("all", "full")
+                        UIManager:forceRePaint()
+                    end
+                end)
+                if orig_close then orig_close(_self_menu) end
+                return true
             end
+            UIManager:show(fm.menu, "full")
+            opened = true
         end
-        -- Try ReaderUI context if FileManager didn't yield items
+        -- Try ReaderUI context (if a book is open)
         if not opened then
             local ok_rui, RUI = pcall(require, "apps/reader/readerui")
             local rui = ok_rui and RUI and RUI.instance
             if rui and rui.menu then
-                local rui_menu = rui.menu
-                if type(rui_menu.setUpdateItemTable) == "function" then
-                    pcall(rui_menu.setUpdateItemTable, rui_menu)
+                if type(rui.menu.setUpdateItemTable) == "function" then
+                    pcall(rui.menu.setUpdateItemTable, rui.menu)
                 end
-                if rui_menu.item_table and type(rui_menu.item_table) == "table" then
-                    items = rui_menu.item_table
-                    opened = true
+                local orig_close = rui.menu.onCloseAllMenus
+                rui.menu.onCloseAllMenus = function(_self_menu)
+                    UIManager:setDirty("all", "full")
+                    UIManager:forceRePaint()
+                    UIManager:scheduleIn(0.5, function()
+                        if not UIManager:isWidgetShown(rui.menu) then
+                            UIManager:setDirty("all", "full")
+                            UIManager:forceRePaint()
+                        end
+                    end)
+                    if orig_close then orig_close(_self_menu) end
+                    return true
                 end
+                UIManager:show(rui.menu, "full")
+                opened = true
             end
-        end
-
-        if opened and items then
-            -- Build Newsstand's own Menu widget with the probed items.
-            -- Full-screen, borderless — matches bookshelf's MenuHost look.
-            local dialog = Menu:new{
-                title = _("Newsstand"),
-                item_table = items,
-                width   = sw,
-                height  = sh,
-                is_borderless = true,
-                is_popout     = false,
-            }
-            UIManager:show(dialog)
         end
     end)
     if not ok then

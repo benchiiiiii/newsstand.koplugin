@@ -799,6 +799,12 @@ end
 
 -- Close this reader and return straight to the feed view.
 function ArticleReader:_goBack()
+    if self.parent_article then
+      -- Parent article info is stored; the feed view will restore it when the reader closes.
+      -- Store the parent article link so the feed view can recognize it.
+      _PARENT_ARTICLE_LINK = self.parent_article.link
+      _PARENT_ARTICLE_PAGE = self.parent_page
+    end
     self:onClose()
 end
 

@@ -178,6 +178,19 @@ function ReaderSettingsUI:init()
         })
     end)
 
+    -- Article images toggle row: displays "On" / "Off", taps to toggle
+    local function row_images_tap()
+        local art_img = Config.getArticleSettings().article_images_enabled
+        art_img = not art_img
+        Config.getArticleSettings().article_images_enabled = art_img
+        if self.on_change then self.on_change(Config.getReaderSettings()) end
+    end
+    local row_images_val = TextWidget:new{
+        text = Config.getArticleSettings().article_images_enabled and "On" or "Off",
+        face = VALUE_FACE,
+    }
+    local row_images = makeRow(_("Article images"), row_images_val, row_images_tap)
+
     local function sep()
         return LineWidget:new{
             background = Blitbuffer.COLOR_LIGHT_GRAY,
@@ -193,10 +206,12 @@ function ReaderSettingsUI:init()
         CenterContainer:new{ dimen = Geom:new{ w = popup_w, h = ROW_H }, row_size },
         sep(),
         CenterContainer:new{ dimen = Geom:new{ w = popup_w, h = ROW_H }, row_spacing },
+        sep(),
+        CenterContainer:new{ dimen = Geom:new{ w = popup_w, h = ROW_H }, row_images },
     }
 
     -- ── Popup frame (height computed from content) ─────────────────────────────
-    local rows_content_h = ROW_H * 3 + Size.line.thin * 2
+    local rows_content_h = ROW_H * 4 + Size.line.thin * 3
     local popup_h        = title_bar_h + rows_content_h + 2 * Size.border.window
 
     local popup = FrameContainer:new{

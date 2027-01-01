@@ -1010,16 +1010,17 @@ function ArticleReader:_openLink(url)
     local page = html and html.page_number or 1
 
     -- Build a minimal article record for the link target.
-    -- source / author / date are left nil/empty and will be extracted from the
-    -- full-text HTML when the article is opened (see Parser:ensureFullText).
+    -- Inherit source/author/date from the parent article so the info line
+    -- shows News Provider and Author(s) on one line, then date and ~ time to
+    -- read on the second line, just like a regular article.
     local link_article = {
         title     = _("Linked Article"),
         link      = url,
         content   = "",
         full_text = "",
-        source    = nil,
-        date      = "",
-        author    = nil,
+        source    = self.article.source,
+        date      = self.article.date,
+        author    = self.article.author,
     }
     -- Add to the articles list so saving persists (Cache.saveArticles saves
     -- the whole list). Without this, the saved flag and downloaded content

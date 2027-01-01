@@ -77,6 +77,12 @@ function ArticleItem:init()
     local s = self.art_settings
         or require("modules/data/config").getArticleSettings()
     local sz = s.card_font_size
+
+    -- Card frame height: drop the unused snippet space when the blurb is off.
+    local card_h = self.height
+    if not s.blurb_enabled then
+        card_h = math.max(self.height - SNIPPET_H, TITLE_H + PAD * 2)
+    end
     local title_face   = self.article.read
         and Font:getFace("smallinfofont", sz + 1)
         or  Font:getFace("smallinfofontbold", sz + 1)
@@ -219,7 +225,7 @@ function ArticleItem:init()
 
     self[1] = FrameContainer:new{
         width     = self.width,
-        height    = self.height,
+        height    = card_h,
         padding   = PAD,
         margin    = 0,
         bordersize = 0,
@@ -246,4 +252,5 @@ return {
     ArticleItem = ArticleItem,
     ITEM_HEIGHT = ITEM_HEIGHT,
     PAD         = PAD,
+    SNIPPET_H   = SNIPPET_H,
 }

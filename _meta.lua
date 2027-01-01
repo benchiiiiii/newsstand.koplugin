@@ -1,6 +1,6 @@
 ﻿return {
     name = "Newsstand",
-    version = "270101-103435",
+    version = "270101-103902",
     release = "1.2",
 }
 

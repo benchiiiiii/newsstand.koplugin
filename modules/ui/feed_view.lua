@@ -64,6 +64,7 @@ local ArticleItemModule = require("modules/ui/article_item")
 local ArticleItem       = ArticleItemModule.ArticleItem
 local ITEM_HEIGHT       = ArticleItemModule.ITEM_HEIGHT
 local PAD               = ArticleItemModule.PAD
+local SNIPPET_H         = ArticleItemModule.SNIPPET_H
 
 local Screen = Device.screen
 
@@ -265,7 +266,10 @@ self.fetch_status = TextWidget:new{
 
     -- ── Article list area ────────────────────────────────────────────────────
     self.list_h         = screen_h - title_h - native_status_bar_h - footer_h
-    self.items_per_page = math.max(1, math.floor(self.list_h / ITEM_HEIGHT))
+    local art_settings  = Config.getArticleSettings()
+    local item_h        = art_settings.blurb_enabled and ITEM_HEIGHT
+                          or (ITEM_HEIGHT - SNIPPET_H)
+    self.items_per_page = math.max(1, math.floor(self.list_h / item_h))
     self.item_width     = screen_w
 
     -- Spacer height is recalculated on every page turn in _populateItems() so
@@ -1846,6 +1850,11 @@ function NewsstandUI:_populateItems(thumbnails_only)
     local total    = #articles
     self._shown_articles = articles
 
+    local art_settings = require("modules/data/config").getArticleSettings()
+    local item_h       = art_settings.blurb_enabled and ITEM_HEIGHT
+                         or (ITEM_HEIGHT - SNIPPET_H)
+    self.items_per_page = math.max(1, math.floor(self.list_h / item_h))
+
     self.pages     = math.max(1, math.ceil(total / self.items_per_page))
     self.show_page = math.min(self.show_page, self.pages)
 
@@ -1862,10 +1871,9 @@ function NewsstandUI:_populateItems(thumbnails_only)
     local end_idx     = math.min(start_idx + self.items_per_page - 1, total)
     local page_count  = end_idx - start_idx + 1
     local sep_h       = Size.line.thin
-    local content_h   = page_count * ITEM_HEIGHT
+    local content_h   = page_count * item_h
                       + math.max(0, page_count - 1) * sep_h
     local remaining   = math.max(0, self.list_h - content_h)
-    local art_settings = require("modules/data/config").getArticleSettings()
 
     local gap_count   = math.max(1, page_count - 1)
     -- Cap the inter-article gap so articles don't drift far apart on tall
@@ -1879,7 +1887,7 @@ function NewsstandUI:_populateItems(thumbnails_only)
     for i = start_idx, end_idx do
         local item = ArticleItem:new{
             width        = self.item_width,
-            height       = ITEM_HEIGHT,
+            height       = item_h,
             article      = articles[i],
             art_settings = art_settings,
             -- Tap opens the article.  If it's saved and an EPUB exists,

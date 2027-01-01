@@ -2197,6 +2197,19 @@ end
 -- addToMainMenu, so this shows bookshelf's options exactly as they appear
 -- in bookshelf.  Existing clickable areas (hamburger menu on the left,
 -- close button on the right) are excluded so they keep their own behavior.
+--
+-- UIManager:sendEvent only delivers a gesture to the TOPMOST widget
+-- (Newsstand's), so FileManager underneath never sees the tap.  Forward it
+-- to FM's own menu-open touch zone (the same zone KOReader uses when you tap
+-- the top bar in the file browser / a book), exactly as
+-- bookshelf.koplugin's GestureZones.tryFMZones does: walk FM's zones plus its
+-- child modules' zones, match id:find("^filemanager_*") and the gesture
+-- range, then call the zone's handler with the raw gesture.
+--
+-- No fallbacks (fm.handleEvent, fm.onMenuTap, UIManager:show(fm.menu)) and no
+-- onCloseAllMenus hook: those are what made the menu take two taps to open and
+-- left Newsstand's input dead after the menu closed.  FM owns its menu and
+-- its open/close lifecycle; we just hand it the tap.
 function NewsstandUI:onTapTopBar(widget, ges_ev)
     local pos = ges_ev.pos
     if not pos then return false end
@@ -2214,19 +2227,11 @@ function NewsstandUI:onTapTopBar(widget, ges_ev)
         return false  -- let the close button handle it
     end
 
-    -- Open KOReader's main menu (the "top shelf" menu).  Bookshelf registers its
-    -- entries (Open Bookshelf, Settings, About, etc.) on this menu via
-    -- addToMainMenu, so it shows bookshelf's actual options.  Shows
-    -- FileManager's own fm.menu widget — the same one KOReader opens when you
-    -- tap the top bar in a book reader.  The show is deferred with nextTick so
-    -- the current tap doesn't immediately re-close the menu (which caused the
-    -- "two taps" behavior).  When the menu closes, Newsstand is repainted so
-    -- its hamburger, close, and article taps keep working.
-    local ok, err = pcall(function()
-        local ok_fm, FM = pcall(require, "apps/filemanager/filemanager")
-        local fm = ok_fm and FM and FM.instance
-        if not fm then return false end
-
+    -- Forward the tap to FileManager's menu-open zone so KOReader's main menu
+    -- opens natively (bookshelf's entries show on it via addToMainMenu).
+    local ok, FM = pcall(require, "apps/filemanager/filemanager")
+    local fm = ok and FM and FM.instance
+    if fm then
         local zone_lists = { fm._ordered_touch_zones }
         for _i, child in ipairs(fm) do
             if child ~= fm.file_chooser
@@ -2235,61 +2240,19 @@ function NewsstandUI:onTapTopBar(widget, ges_ev)
                 zone_lists[#zone_lists + 1] = child._ordered_touch_zones
             end
         end
-
         for _i, zones in ipairs(zone_lists) do
             for _j, tzone in ipairs(zones) do
                 local id = tzone.def and tzone.def.id
                 if id and type(id) == "string" and id:find("^filemanager_")
                    and tzone.gs_range and tzone.gs_range:match(ges_ev)
                    and tzone.handler then
-                    local ok_zone, consumed = pcall(tzone.handler, tzone, ges_ev)
-                    if ok_zone and consumed then return true end
+                    if tzone.handler(ges_ev) then return true end
                 end
             end
         end
-
-        -- Try FM's own handleEvent pipeline (bookshelf's internal method):
-        -- passes a full KOReader event through FM's event handling, which
-        -- properly manages the widget stack for the menu.
-        local ok_ev, consumed = pcall(fm.handleEvent, fm, Event:new("onGesture", ges_ev))
-        if ok_ev and consumed then return true end
-
-        -- Fall back to FileManager's own menu-open method.
-        if type(fm.onMenuTap) == "function" then
-            fm:onMenuTap()
-            return true
-        end
-        if fm.menu then
-            UIManager:show(fm.menu, "full")
-            return true
-        end
-        return false
-    end)
-    if not ok then
-        logger.warn("Newsstand: failed to open KOReader menu: %s", tostring(err))
     end
 
-    -- Repaint Newsstand when KOReader's menu closes so input keeps working.
-    -- Hook onCloseAllMenus (fires on menu close) plus a poll backup.
-    local ok_fm, FM = pcall(require, "apps/filemanager/filemanager")
-    local fm = ok_fm and FM and FM.instance
-    if fm and fm.menu then
-        local orig_close = fm.menu.onCloseAllMenus
-        fm.menu.onCloseAllMenus = function(_self_menu)
-            UIManager:setDirty("all", "full")
-            UIManager:forceRePaint()
-            UIManager:scheduleIn(0.2, function()
-                if not UIManager:isWidgetShown(fm.menu) then
-                    UIManager:setDirty("all", "full")
-                    UIManager:forceRePaint()
-                end
-            end)
-            if orig_close then orig_close(_self_menu) end
-            return true
-        end
-    end
-
-    return true
+    return false
 end
 
 -- Adjust frontlight brightness by delta (positive = brighter).

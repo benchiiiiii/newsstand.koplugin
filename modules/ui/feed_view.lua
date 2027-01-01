@@ -1097,6 +1097,50 @@ function NewsstandUI:_openMenu()
     UIManager:show(dialog)
 end
 
+-- Show a bookshelf-style full-screen start menu (separate from the hamburger
+-- menu).  Large, prominent buttons stacked vertically like a home screen
+-- launcher, inspired by bookshelf.koplugin's start menu.
+function NewsstandUI:_openBookshelfMenu()
+    local dialog
+    dialog = ButtonDialog:new{
+        buttons = {
+            -- Primary action: full-width fetch button
+            {{ text = Icons.FETCH .. "  " .. _("Fetch Articles"), callback = function()
+                UIManager:close(dialog)
+                local ConfirmBox = require("ui/widget/confirmbox")
+                UIManager:show(ConfirmBox:new{
+                    text = _("Fetch articles from all feeds?\nThis may take a moment."),
+                    ok_text = _("Fetch"),
+                    ok_callback = function()
+                        UIManager:nextTick(function() self:_fetch() end)
+                    end,
+                })
+            end }},
+            {{ text = Icons.FEEDS .. "  " .. _("All Feeds"), callback = function()
+                UIManager:close(dialog)
+            end }},
+            {{ text = Icons.SETTINGS .. "  " .. _("Settings"), callback = function()
+                UIManager:close(dialog)
+                self:_openSettings()
+            end }},
+            {{ text = Icons.SETTINGS .. "  " .. _("Reader Settings"), callback = function()
+                UIManager:close(dialog)
+                local ReaderSettingsUI = require("modules/ui/reader_settings")
+                UIManager:show(ReaderSettingsUI:new{})
+            end }},
+            {{ text = Icons.INFO .. "  " .. _("About"), callback = function()
+                UIManager:close(dialog)
+                self:_openAbout()
+            end }},
+            {{ text = Icons.EXIT .. "  " .. _("Exit Plugin"), callback = function()
+                UIManager:close(dialog)
+                self:onClose()
+            end }},
+        },
+    }
+    UIManager:show(dialog)
+end
+
 -- Wipe the article cache and images (no confirmation).
 function NewsstandUI:_clearCache()
     local saved = Cache.clearCache()
@@ -2150,11 +2194,10 @@ function NewsstandUI:onTapTopBar(widget, ges_ev)
         return false  -- let the close button handle it
     end
 
-    -- Open Newsstand's own menu.  KOReader's main menu has no stable
-    -- plugin-accessible API on this build (UIManager:showMainMenu() doesn't
-    -- exist, and broadcasting ShowMainMenu/Menu events does nothing), so
-    -- Newsstand's menu is the practical equivalent.
-    self:_openMenu()
+    -- Open Newsstand's bookshelf-style start menu.  KOReader's main menu has
+    -- no stable plugin-accessible API on this build, so Newsstand's own
+    -- full-screen menu is the practical equivalent.
+    self:_openBookshelfMenu()
     return true
 end
 

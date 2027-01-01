@@ -287,6 +287,10 @@ self.fetch_status = TextWidget:new{
     -- user will see a prompt to tap the refresh button.
     self:_loadFromCache()
 
+    -- If the user exited while reading an article last time, return them to
+    -- that same article and page ("remember my place").
+    self:_restoreLastRead()
+
     -- Auto-fetch on the first open after 7am each day (background, non-blocking).
     -- The date is only recorded once the fetch actually succeeds
     -- (see _applyFetchResult), so a failed fetch is retried next open.
@@ -319,6 +323,41 @@ function NewsstandUI:_loadFromCache()
         self.articles = articles
         self:_applyFilter()
     end
+end
+
+-- "Remember my place": if the user exited the plugin while reading an
+-- article, reopen that same article on the page they left off on.
+-- Runs once per plugin open, on the initial cache load — not after
+-- refetches, setting changes, or filter toggles within the same session.
+function NewsstandUI:_restoreLastRead()
+    if self._restored then return end
+    self._restored = true
+
+    local last = Config.getLastRead()
+    if not last or not last.link or last.link == "" then return end
+    if #self.articles == 0 then return end
+
+    -- Find the saved article in the current (filtered) article list.
+    local idx
+    for i, art in ipairs(self.articles) do
+        if art.link == last.link then idx = i; break end
+    end
+    if not idx then return end  -- article no longer in the cache
+
+    local ArticleReader = require("modules/ui/article_reader")
+    ArticleReader.open{
+        article       = self.articles[idx],
+        articles      = self.articles,
+        article_index = idx,
+        start_page    = last.page,
+        on_close = function()
+            Cache.saveArticles(self.articles)
+            self:_populateItems()
+        end,
+        on_exit = function()
+            self:onClose()
+        end,
+    }
 end
 
 -- Fetch all configured feeds, save to cache, and repopulate the list.

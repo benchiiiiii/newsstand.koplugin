@@ -148,6 +148,7 @@ local ArticleReader = InputContainer:extend{
     article_index = 0,     -- position of `article` within `articles`
     on_close      = nil,   -- callback when user exits the reader (not on navigate)
     on_exit       = nil,   -- callback when user exits the plugin (fully closes feed view too)
+    start_page    = 1,     -- page to open on (restored "remember my place" position)
     parent_article = nil,  -- article we came from (linked article): back returns to it
     parent_page   = 1,     -- page we were on when the linked article was opened
     html_widget   = nil,   -- the HtmlBoxWidget that lays out pages
@@ -681,7 +682,22 @@ function ArticleReader:init()
             self:_onLinkTapped(link)
         end,
     })
-    self:_applyContent()  -- set HTML/CSS, paginate
+    self:_applyContent()  -- set HTML/CSS, paginate (starts on page 1)
+
+    -- "Remember my place": when reopening an article the user left mid-read,
+    -- jump back to the page they were on.  Clamp to the valid page range.
+    if self.start_page and self.start_page > 1 then
+        local html = self.layout_group[self.html_idx]
+        if html and html.page_count and html.page_count > 0 then
+            local page = math.max(1, math.min(self.start_page, html.page_count))
+            if page ~= html.page_number then
+                html:setPageNumber(page)
+                html:freeBb()
+                html:_render()
+            end
+        end
+    end
+    self:_updatePageLabel()
 
     table.insert(self.layout_group, LineWidget:new{ dimen = Geom:new{ w = screen_w, h = Size.line.thin } })
     table.insert(self.layout_group, self.status_bar)
@@ -1100,7 +1116,17 @@ function ArticleReader:onClose()
     UIManager:close(self)
     -- Full e-ink flash so the feed list underneath redraws without ghosting.
     UIManager:setDirty(nil, "full")
-    if not self._navigating and self.on_close then
+    if not self._navigating then
+        -- "Remember my place": save the article + page the user left off on
+        -- so reopening the plugin returns them here.  Skipped when navigating
+        -- between articles (_navigating is set before those closes).
+        local html = self.layout_group[self.html_idx]
+        local page = html and html.page_number or 1
+        if self.article and self.article.link and self.article.link ~= "" then
+            Config.saveLastRead(self.article.link, self.article.title or "", page)
+        end
+    end
+    if self.on_close then
         self.on_close()
     end
 end

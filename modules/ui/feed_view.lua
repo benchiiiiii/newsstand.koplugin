@@ -296,9 +296,20 @@ self.fetch_status = TextWidget:new{
         self.outer_group,
     }
 
-    -- Load from cache immediately (non-blocking).  If the cache is empty the
-    -- user will see a prompt to tap the refresh button.
+    -- Restore saved feed view page from last session, clamped to valid range.
+    local saved_page = Config.getLastFeedPage()
+    if saved_page and saved_page > 1 then
+        self.show_page = saved_page
+    end
+
     self:_loadFromCache()
+
+    -- Clamp show_page to valid page range after cache load (article count may
+    -- have changed, making the saved page invalid).
+    local pages = math.max(1, math.ceil(#self.articles / self.items_per_page))
+    if self.show_page > pages then
+        self.show_page = pages
+    end
 
     -- If the user exited while reading an article last time, return them to
     -- that same article and page ("remember my place").
@@ -390,6 +401,9 @@ end
 -- Runs in a background subprocess so the UI stays responsive.  Fetch progress
 -- is shown in the footer beside "All Feeds" instead of taking over the screen.
 function NewsstandUI:_fetch()
+    -- New content may change page count; clear saved page so we start at page 1.
+    Config.clearLastFeedPage()
+
     -- Save downloaded thumbnail paths before the cache is reloaded below.
     if self._thumb_unsaved then
         self._thumb_unsaved = false
@@ -731,6 +745,9 @@ end
 -- existing cache (replacing any articles from the same feed source), then
 -- repopulates the list.
 function NewsstandUI:_reloadSingleFeed(feed_name)
+    -- New content may change page count; clear saved page so we start at page 1.
+    Config.clearLastFeedPage()
+
     local feeds = Config.getFeeds()
     local target = nil
     for _, feed in ipairs(feeds) do
@@ -2077,6 +2094,7 @@ function NewsstandUI:nextPage()
     if self.show_page < self.pages then
         self.show_page = self.show_page + 1
         self:_populateItems()
+        Config.saveLastFeedPage(self.show_page)
     end
 end
 
@@ -2084,6 +2102,7 @@ function NewsstandUI:prevPage()
     if self.show_page > 1 then
         self.show_page = self.show_page - 1
         self:_populateItems()
+        Config.saveLastFeedPage(self.show_page)
     end
 end
 
@@ -2267,6 +2286,8 @@ function NewsstandUI:onClose()
     self._closed = true
     self:_stopThumbnails()
     if self._thumb_unsaved then Cache.saveArticles(self.articles) end
+    -- Remember the feed view page so the user returns to it on next open.
+    Config.saveLastFeedPage(self.show_page)
     UIManager:close(self)
     -- Full e-ink flash so the screen underneath redraws without ghosting.
     UIManager:setDirty(nil, "full")

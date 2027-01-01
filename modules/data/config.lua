@@ -169,6 +169,23 @@ function Config.clearLastRead()
     settings():saveSetting("last_read", nil):flush()
 end
 
+-- Remembered feed view page: the page number the user was on when they last
+-- exited the feed view.  Stored under its own setting key so it persists
+-- across plugin sessions.
+function Config.getLastFeedPage()
+    local saved = settings():readSetting("feed_view_page")
+    if not saved then return 1 end
+    return tonumber(saved) or 1
+end
+
+function Config.saveLastFeedPage(page)
+    settings():saveSetting("feed_view_page", tonumber(page) or 1):flush()
+end
+
+function Config.clearLastFeedPage()
+    settings():saveSetting("feed_view_page", nil):flush()
+end
+
 local DEFAULT_READER_SETTINGS = {
     font_file    = "",   -- "" = let MuPDF use its default serif
     font_size    = 21.0, -- pt (matches KOReader's default)

@@ -70,14 +70,14 @@ end
 local Dates = require("modules/data/dates")
 local formatDate = function(raw) return Dates.formatDate(raw) end
 
--- Estimate reading time from plain text (~200 wpm).  Returns "~N min read"
+-- Estimate reading time from plain text (~200 wpm).  Returns "N min read"
 -- or nil when the text is too short to be worth displaying.
 local function readingTime(text)
     if not text or text == "" then return nil end
     local words = 0
     for _ in text:gmatch("%S+") do words = words + 1 end
     local mins = math.max(1, math.ceil(words / 200))
-    return "~" .. mins .. " min read"
+    return mins .. " min read"
 end
 
 -- Remove the first <h1/h2/h3> from html whose plain text matches title.
@@ -251,7 +251,7 @@ function ArticleReader:init()
     table.insert(content_parts,
         '<h1>' .. escapeHtml(self.article.title) .. '</h1>')
 
-    -- Meta line 1: "Source · Author"
+    -- Meta line 1: "Source | Author"
     local meta1_parts = {}
     if self.article.source and self.article.source ~= "" then
         table.insert(meta1_parts, escapeHtml(self.article.source))
@@ -261,10 +261,10 @@ function ArticleReader:init()
     end
     if #meta1_parts > 0 then
         table.insert(content_parts,
-            '<p class="meta">' .. table.concat(meta1_parts, " &middot; ") .. '</p>')
+            '<p class="meta">' .. table.concat(meta1_parts, " | ") .. '</p>')
     end
 
-    -- Meta line 2: "Date · reading time" (kept on its own line with minimal gap)
+    -- Meta line 2: "Date | reading time" (kept on its own line with minimal gap)
     local meta2_parts = {}
     local fmt_date = formatDate(self.article.date)
     if fmt_date then
@@ -276,7 +276,7 @@ function ArticleReader:init()
     end
     if #meta2_parts > 0 then
         table.insert(content_parts,
-            '<p class="meta">' .. table.concat(meta2_parts, " &middot; ") .. '</p>')
+            '<p class="meta">' .. table.concat(meta2_parts, " | ") .. '</p>')
     end
 
     table.insert(content_parts, '<hr>')
@@ -1041,7 +1041,7 @@ function ArticleReader:_openLink(url)
 
     -- Build a minimal article record for the link target.
     -- Inherit source/author/date from the parent article so the info line
-    -- shows News Provider and Author(s) on one line, then date and ~ time to
+    -- shows News Provider and Author(s) on one line, then date and time to
     -- read on the second line, just like a regular article.
     local link_article = {
         title     = _("Linked Article"),

@@ -128,7 +128,8 @@ body {
 }
 .content             { margin: 0 1em 0 1em !important; padding-top: 0.5em !important; }
 p                    { margin: 1em 0 !important; }
-h1, h2, h3, h4, h5  { font-weight: bold; margin: 1.2em 0 0.6em !important; }
+h1                  { font-weight: bold; margin: 0.2em 0 0.6em !important; }
+h2, h3, h4, h5      { font-weight: bold; margin: 1.2em 0 0.6em !important; }
 img                  { min-width: 40%% !important; max-width: 100%% !important; height: auto !important; display: block !important; margin: 1em auto !important; }
 ol, ul               { margin: 0.8em 0 !important; padding: 0 2em !important; }
 li                   { margin: 0.4em 0 !important; }
@@ -251,32 +252,31 @@ function ArticleReader:init()
     table.insert(content_parts,
         '<h1>' .. escapeHtml(self.article.title) .. '</h1>')
 
-    -- Meta line 1: "Source | Author"
-    local meta1_parts = {}
+    -- Meta line 1: "Source" (news provider on its own line)
     if self.article.source and self.article.source ~= "" then
-        table.insert(meta1_parts, escapeHtml(self.article.source))
-    end
-    if self.article.author and self.article.author ~= "" then
-        table.insert(meta1_parts, escapeHtml(self.article.author))
-    end
-    if #meta1_parts > 0 then
         table.insert(content_parts,
-            '<p class="meta">' .. table.concat(meta1_parts, " | ") .. '</p>')
+            '<p class="meta">' .. escapeHtml(self.article.source) .. '</p>')
     end
 
-    -- Meta line 2: "Date | reading time" (kept on its own line with minimal gap)
-    local meta2_parts = {}
+    -- Meta line 2: "Author" (authors on their own line)
+    if self.article.author and self.article.author ~= "" then
+        table.insert(content_parts,
+            '<p class="meta">' .. escapeHtml(self.article.author) .. '</p>')
+    end
+
+    -- Meta line 3: "Date | reading time"
+    local meta3_parts = {}
     local fmt_date = formatDate(self.article.date)
     if fmt_date then
-        table.insert(meta2_parts, escapeHtml(fmt_date))
+        table.insert(meta3_parts, escapeHtml(fmt_date))
     end
     local rt = readingTime(self.article.full_text)
     if rt then
-        table.insert(meta2_parts, rt)
+        table.insert(meta3_parts, rt)
     end
-    if #meta2_parts > 0 then
+    if #meta3_parts > 0 then
         table.insert(content_parts,
-            '<p class="meta">' .. table.concat(meta2_parts, " | ") .. '</p>')
+            '<p class="meta">' .. table.concat(meta3_parts, " | ") .. '</p>')
     end
 
     table.insert(content_parts, '<hr>')
@@ -1041,7 +1041,7 @@ function ArticleReader:_openLink(url)
 
     -- Build a minimal article record for the link target.
     -- Inherit source/author/date from the parent article so the info line
-    -- shows News Provider and Author(s) on one line, then date and time to
+    -- shows News Provider on line 1, Author(s) on line 2, then date and time
     -- read on the second line, just like a regular article.
     local link_article = {
         title     = _("Linked Article"),

@@ -2216,13 +2216,40 @@ function NewsstandUI:onTapTopBar(widget, ges_ev)
 
     -- Open KOReader's main menu (the "top shelf" menu).  Bookshelf registers its
     -- entries (Open Bookshelf, Settings, About, etc.) on this menu via
-    -- addToMainMenu.  Instead of trying to reuse FileManager's fm.menu widget
-    -- (which captures all input and blocks Newsstand when shown standalone),
-    -- let the tap fall through to FileManager's natural top-bar handler — the
-    -- same handler KOReader uses to open its main menu when you tap the top
-    -- of the screen in a book reader.
-    -- Return false so the event propagates down to FileManager underneath.
-    return false
+    -- addToMainMenu, so it shows bookshelf's actual options.  Shows
+    -- FileManager's own fm.menu widget — the same one KOReader opens when you
+    -- tap the top bar in a book reader.  The show is deferred with nextTick so
+    -- the current tap doesn't immediately re-close the menu (which caused the
+    -- "two taps" behavior).  When the menu closes, Newsstand is repainted so
+    -- its hamburger, close, and article taps keep working.
+    local ok, err = pcall(function()
+        local ok_fm, FM = pcall(require, "apps/filemanager/filemanager")
+        local fm = ok_fm and FM and FM.instance
+        if fm and fm.menu then
+            if type(fm.menu.setUpdateItemTable) == "function" then
+                pcall(fm.menu.setUpdateItemTable, fm.menu)
+            end
+            local newsstand_widget = self
+            local orig_close = fm.menu.onCloseAllMenus
+            fm.menu.onCloseAllMenus = function(_self_menu)
+                UIManager:setDirty("all", "full")
+                UIManager:forceRePaint()
+                UIManager:scheduleIn(0.2, function()
+                    UIManager:setDirty(newsstand_widget, "full")
+                    UIManager:forceRePaint()
+                end)
+                if orig_close then orig_close(_self_menu) end
+                return true
+            end
+            UIManager:nextTick(function()
+                UIManager:show(fm.menu, "full")
+            end)
+        end
+    end)
+    if not ok then
+        logger.warn("Newsstand: failed to open KOReader menu: %s", tostring(err))
+    end
+    return true
 end
 
 -- Adjust frontlight brightness by delta (positive = brighter).
